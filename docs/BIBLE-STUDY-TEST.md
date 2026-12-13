@@ -5,10 +5,7 @@ Prerequisites: deploy plugin **2.3.31+** (or run locally), signed-in WordPress u
 ## Phase 1
 
 ### Note frameworks (SOAP / HEAR / Inductive)
-1. Open Bible reader (web shortcode or companion Bible).
-2. Sign in → pick a verse → choose **S.O.A.P.** (or HEAR / Inductive).
-3. Fill fields → wait for autosave (web) or tap Save (companion).
-4. Reload chapter → fields restore. Journal → Bible tab shows framework label.
+1. Open Bible reader (Whwne restore. Journal → Bible tab shows framework label.
 
 ### Practice this verse
 1. Select a verse.

@@ -1145,3 +1145,4 @@ require_once HWBL_PLUGIN_DIR . 'includes/class-app-connect.php';
 require_once HWBL_PLUGIN_DIR . 'includes/class-community-safety.php';
 require_once HWBL_PLUGIN_DIR . 'includes/class-account.php';
 require_once HWBL_PLUGIN_DIR . 'includes/class-email-verification.php';
+require_once HWBL_PLUGIN_DIR . 'includes/class-disposable-email.php';

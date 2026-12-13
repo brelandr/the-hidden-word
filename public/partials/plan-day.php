@@ -48,7 +48,9 @@ if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 	data-site-name="<?php echo esc_attr( (string) get_bloginfo( 'name' ) ); ?>"
 >
 	<header class="hwbl-plan__header">
-		<h2 class="hwbl-plan__title"><?php echo esc_html( $plan['title'] ); ?></h2>
+		<?php if ( empty( $hide_plan_title ) ) : ?>
+			<h2 class="hwbl-plan__title"><?php echo esc_html( $plan['title'] ); ?></h2>
+		<?php endif; ?>
 		<p class="hwbl-plan__meta">
 			<?php
 			echo esc_html(
@@ -62,32 +64,23 @@ if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 			?>
 		</p>
 		<?php if ( ! empty( $plan['excerpt'] ) ) : ?>
-			<p class="hwbl-plan__excerpt"><?php echo esc_html( $plan['excerpt'] ); ?></p>
+			<p class="hwbl-plan__excerpt"><?php echo esc_html( wp_strip_all_tags( html_entity_decode( (string) $plan['excerpt'], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ); ?></p>
 		<?php endif; ?>
 	</header>
 
-	<div class="hwbl-plan__actions">
-		<?php if ( ! $logged_in ) : ?>
-			<p class="hwbl-plan__login-hint"><?php esc_html_e( 'Sign in to start this plan and track progress.', 'hidden-word-bible-lessons' ); ?></p>
-		<?php elseif ( empty( $progress['current_day'] ) ) : ?>
-			<button type="button" class="hwbl-btn hwbl-plan-start"><?php esc_html_e( 'Start plan', 'hidden-word-bible-lessons' ); ?></button>
-		<?php else : ?>
-			<p class="hwbl-plan__progress" role="status">
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: 1: current day, 2: total days, 3: completed count */
-						__( 'Day %1$d of %2$d · %3$d completed', 'hidden-word-bible-lessons' ),
-						(int) $progress['current_day'],
-						(int) $plan['length'],
-						count( (array) $progress['completed_days'] )
-					)
-				);
-				?>
-			</p>
-		<?php endif; ?>
-		<span class="hwbl-plan__status" role="status" aria-live="polite"></span>
-	</div>
+	<?php
+	$intro         = ! empty( $plan['content'] ) ? (string) $plan['content'] : '';
+	$intro_plain   = trim( wp_strip_all_tags( $intro ) );
+	$excerpt_plain = trim( wp_strip_all_tags( (string) ( $plan['excerpt'] ?? '' ) ) );
+	if ( $intro_plain && $intro_plain !== $excerpt_plain ) :
+		?>
+		<section class="hwbl-plan__intro" aria-labelledby="hwbl-plan-intro-<?php echo esc_attr( (string) $plan_id ); ?>">
+			<h2 class="hwbl-plan__intro-label" id="hwbl-plan-intro-<?php echo esc_attr( (string) $plan_id ); ?>"><?php esc_html_e( 'Introduction', 'hidden-word-bible-lessons' ); ?></h2>
+			<div class="hwbl-plan__intro-body">
+				<?php echo wp_kses_post( $intro ); ?>
+			</div>
+		</section>
+	<?php endif; ?>
 
 	<?php if ( ! empty( $today ) ) : ?>
 		<section
@@ -110,6 +103,7 @@ if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 			</div>
 			<p class="hwbl-plan-day__review-note" hidden></p>
 
+			<p class="hwbl-plan-day__kicker"><?php esc_html_e( 'Bible study', 'hidden-word-bible-lessons' ); ?></p>
 			<h3 class="hwbl-plan-day__title">
 				<?php
 				echo esc_html(
@@ -122,6 +116,28 @@ if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 				);
 				?>
 			</h3>
+			<div class="hwbl-plan__actions">
+				<?php if ( ! $logged_in ) : ?>
+					<p class="hwbl-plan__login-hint"><?php esc_html_e( 'Sign in to save your place as you go.', 'hidden-word-bible-lessons' ); ?></p>
+				<?php elseif ( empty( $progress['current_day'] ) ) : ?>
+					<button type="button" class="hwbl-btn hwbl-plan-start"><?php esc_html_e( 'Start plan', 'hidden-word-bible-lessons' ); ?></button>
+				<?php else : ?>
+					<p class="hwbl-plan__progress" role="status">
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: 1: current day, 2: total days, 3: completed count */
+								__( 'Day %1$d of %2$d · %3$d completed', 'hidden-word-bible-lessons' ),
+								(int) $progress['current_day'],
+								(int) $plan['length'],
+								count( (array) $progress['completed_days'] )
+							)
+						);
+						?>
+					</p>
+				<?php endif; ?>
+				<span class="hwbl-plan__status" role="status" aria-live="polite"></span>
+			</div>
 			<p class="hwbl-plan-day__framing" <?php echo ( 'daily' === $plan_shape || empty( $today['framing'] ) ) ? 'hidden' : ''; ?>>
 				<?php echo ! empty( $today['framing'] ) ? esc_html( (string) $today['framing'] ) : ''; ?>
 			</p>
@@ -232,7 +248,7 @@ if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 	<?php if ( ! empty( $plan['days'] ) ) : ?>
 		<details class="hwbl-plan__outline" open>
 			<summary><?php esc_html_e( 'Full plan outline — tap a day to review', 'hidden-word-bible-lessons' ); ?></summary>
-			<ol class="hwbl-plan__days">
+			<ul class="hwbl-plan__days">
 				<?php foreach ( $plan['days'] as $day ) : ?>
 					<?php
 					$day_num = (int) $day['day'];
@@ -270,7 +286,7 @@ if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 						</button>
 					</li>
 				<?php endforeach; ?>
-			</ol>
+			</ul>
 		</details>
 	<?php endif; ?>
 </div>

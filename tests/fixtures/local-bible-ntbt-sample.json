@@ -1,0 +1,54 @@
+{
+  "schema": 3,
+  "version": "NTBT",
+  "edicion": "texto",
+  "idioma": "es",
+  "libros": [
+    {
+      "codigo": "GEN",
+      "nombre": "Génesis",
+      "capitulos": [
+        {
+          "numero": 1,
+          "versiculos": [
+            {
+              "numero": 1,
+              "texto": "En el principio creó Dios los cielos y la tierra.",
+              "titulo": "La creación"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "codigo": "JHN",
+      "nombre": "Juan",
+      "capitulos": [
+        {
+          "numero": 3,
+          "versiculos": [
+            {
+              "numero": 16,
+              "texto": "Porque de tal manera amó Dios al mundo que dio a su Hijo unigénito, para que todo aquel que en él cree no se pierda, sino que tenga vida eterna."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "codigo": "PSA",
+      "nombre": "Salmos",
+      "capitulos": [
+        {
+          "numero": 23,
+          "versiculos": [
+            {
+              "numero": 1,
+              "texto": "Jehová es mi pastor; nada me faltará."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

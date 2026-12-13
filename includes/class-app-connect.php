@@ -384,6 +384,10 @@ class HWBL_App_Connect {
 		if ( ! is_email( $email ) ) {
 			return new WP_Error( 'hwbl_invalid_email', __( 'Enter a valid email address.', 'hidden-word-bible-lessons' ), array( 'status' => 400 ) );
 		}
+		$disposable = HWBL_Disposable_Email::reject_if_disposable( $email );
+		if ( $disposable ) {
+			return $disposable;
+		}
 		if ( strlen( $password ) < 8 ) {
 			return new WP_Error( 'hwbl_weak_password', __( 'Use a password with at least 8 characters.', 'hidden-word-bible-lessons' ), array( 'status' => 400 ) );
 		}
@@ -402,6 +406,10 @@ class HWBL_App_Connect {
 				'role'       => 'subscriber',
 			)
 		);
+
+		if ( ! is_wp_error( $user_id ) && class_exists( 'HWBL_Usage_Report' ) ) {
+			HWBL_Usage_Report::stamp_source( (int) $user_id, 'companion' );
+		}
 
 		return $user_id;
 	}
@@ -572,10 +580,9 @@ class HWBL_App_Connect {
 		}
 
 		if ( is_array( $issued ) && ! empty( $issued['deepLink'] ) ) {
-			// Do not use esc_url() — it strips hwbl:// and exp:// schemes.
-			$deep = esc_attr( (string) $issued['deepLink'] );
 			echo '<div class="ok">' . esc_html__( 'Connected. Opening the Hidden Word app…', 'hidden-word-bible-lessons' ) . '</div>';
-			echo '<a class="btn primary" href="' . $deep . '">' . esc_html__( 'Open Hidden Word app', 'hidden-word-bible-lessons' ) . '</a>';
+			// hwbl, exp, and exps are the only schemes build_auth_deep_link() returns.
+			echo '<a class="btn primary" href="' . esc_url( (string) $issued['deepLink'], array( 'hwbl', 'exp', 'exps' ) ) . '">' . esc_html__( 'Open Hidden Word app', 'hidden-word-bible-lessons' ) . '</a>';
 			echo '<p class="meta">' . esc_html__( 'If the app does not open, install Hidden Word, return here, and tap Open again. Codes expire in a few minutes.', 'hidden-word-bible-lessons' ) . '</p>';
 			echo '</div></body></html>';
 			return;

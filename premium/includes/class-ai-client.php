@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class THW_Premium_AI_Client {
 
 	/** Default Chat Completions model for OpenAI BYOK + Batch API. */
-	const OPENAI_CHAT_MODEL = 'gpt-4o-mini';
+	const OPENAI_CHAT_MODEL = 'gpt-6-luna';
 
 	/**
 	 * Whether WordPress core exposes the AI Client (7.0+).
@@ -723,9 +723,10 @@ class THW_Premium_AI_Client {
 				),
 				'body'    => wp_json_encode(
 					array(
-						'model'       => self::OPENAI_CHAT_MODEL,
-						'temperature' => 0.2,
-						'messages'    => $messages,
+						'model'            => self::OPENAI_CHAT_MODEL,
+						'reasoning_effort' => 'none',
+						'temperature'      => 0.2,
+						'messages'         => $messages,
 					)
 				),
 			)

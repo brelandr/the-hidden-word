@@ -94,7 +94,7 @@ class HWBL_Local_Bible_Test extends TestCase {
 		foreach ( array(
 			'kjv', 'asv', 'web', 'bsb', 'bbe', 'ylt', 'dby', 'gnv', 'lsv', 'dra', 'cpdv',
 			'jps', 'brenton', 'webo', 'erv',
-			'rv1909', 'se1865', 'torresamat', 'spablm', 'vulgate', 'crampon', 'segond', 'luther1912', 'luther1545',
+			'rv1909', 'se1865', 'torresamat', 'spablm', 'ntbt', 'vulgate', 'crampon', 'segond', 'luther1912', 'luther1545',
 			'cuvs', 'cuvt', 'almeida', 'synodal', 'diodati',
 			'wlc', 'lxx', 'tr', 'byz',
 		) as $slug ) {
@@ -120,6 +120,8 @@ class HWBL_Local_Bible_Test extends TestCase {
 		$this->assertSame( 'engwebu', $catalog['webo']['ebible'] );
 		$this->assertSame( 'eng-rv', $catalog['erv']['ebible'] );
 		$this->assertSame( 'es', $catalog['rv1909']['language'] );
+		$this->assertSame( 'es', $catalog['ntbt']['language'] );
+		$this->assertSame( 'ntbt_json', $catalog['ntbt']['source'] );
 		$this->assertSame( 'fr', $catalog['crampon']['language'] );
 		$this->assertSame( 'usfx', $catalog['almeida']['source'] );
 		$this->assertSame( 'grc', $catalog['lxx']['language'] );
@@ -169,6 +171,7 @@ class HWBL_Local_Bible_Test extends TestCase {
 		$luther1545 = HWBL_Local_Bible_Importer::download_url_for( 'luther1545' );
 		$torres     = HWBL_Local_Bible_Importer::download_url_for( 'torresamat' );
 		$spablm     = HWBL_Local_Bible_Importer::download_url_for( 'spablm' );
+		$ntbt       = HWBL_Local_Bible_Importer::download_url_for( 'ntbt' );
 
 		$this->assertStringContainsString( 'scrollmapper/bible_databases', $bbe );
 		$this->assertStringContainsString( 'BBE.json', $bbe );
@@ -189,6 +192,7 @@ class HWBL_Local_Bible_Test extends TestCase {
 		$this->assertStringContainsString( 'GerBoLut.json', $luther1545 );
 		$this->assertStringContainsString( 'theword-modules.com/download/3912', $torres );
 		$this->assertStringContainsString( 'spablm_usfx.zip', $spablm );
+		$this->assertStringContainsString( 'cdn.bibliatodo.com/ntbt/texto/NTBT-json.zip', $ntbt );
 	}
 
 	/**
@@ -206,6 +210,27 @@ class HWBL_Local_Bible_Test extends TestCase {
 		$this->assertStringContainsString( 'principio', $verses[0]['text'] );
 		$this->assertSame( 5, $verses[4]['verse'] );
 		$this->assertStringContainsString( 'Día', $verses[4]['text'] );
+	}
+
+	/**
+	 * BibliaTodo NTBT schema-3 JSON maps USFM codes to verses.
+	 */
+	public function test_parse_ntbt_json_maps_verses() {
+		$path   = HWBL_PLUGIN_DIR . 'tests/fixtures/local-bible-ntbt-sample.json';
+		$verses = HWBL_Local_Bible_Importer::parse_ntbt_json( $path );
+
+		$this->assertIsArray( $verses );
+		$this->assertCount( 3, $verses );
+		$this->assertSame( 1, $verses[0]['book_id'] );
+		$this->assertSame( 1, $verses[0]['chapter'] );
+		$this->assertSame( 1, $verses[0]['verse'] );
+		$this->assertStringContainsString( 'principio', $verses[0]['text'] );
+		$this->assertSame( 43, $verses[1]['book_id'] );
+		$this->assertSame( 3, $verses[1]['chapter'] );
+		$this->assertSame( 16, $verses[1]['verse'] );
+		$this->assertSame( 19, $verses[2]['book_id'] );
+		$this->assertSame( 23, $verses[2]['chapter'] );
+		$this->assertSame( 1, $verses[2]['verse'] );
 	}
 
 	/**

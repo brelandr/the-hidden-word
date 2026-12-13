@@ -179,11 +179,9 @@ def main() -> None:
         return int(a), int(b), int(c)
 
     compact = {k: index[k] for k in sorted(index.keys(), key=sort_key)}
-    import gzip
-    payload = json.dumps(compact, separators=(",", ":")).encode("utf-8")
-    out_path = out_dir / "index.json.gz"
-    with gzip.open(out_path, "wb", compresslevel=9) as fh:
-        fh.write(payload)
+    payload = json.dumps(compact, separators=(",", ":"))
+    out_path = out_dir / "index.json"
+    out_path.write_text(payload, encoding="utf-8")
     meta = {
         "source": "CrossReferences.org TSK-derived (CC BY 4.0)",
         "source_url": "https://github.com/CrossReferences-org/bible-cross-references",

@@ -51,6 +51,8 @@ class HWBL_App_Config_Test extends TestCase {
 		$this->assertFalse( $config['features']['companionSelfSignup'] );
 		$this->assertArrayHasKey( 'communityShare', $config['features'] );
 		$this->assertFalse( $config['features']['communityShare'] );
+		$this->assertArrayHasKey( 'translations', $config );
+		$this->assertIsArray( $config['translations'] );
 	}
 
 	/**
