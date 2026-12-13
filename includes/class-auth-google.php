@@ -134,8 +134,11 @@ class HWBL_Auth_Google {
 			);
 		}
 
-		$email_hint = sanitize_email( (string) $request->get_param( 'email' ) );
-		$email      = isset( $claims['email'] ) ? sanitize_email( (string) $claims['email'] ) : $email_hint;
+		// The request body's email is not an identity. Only a verified token claim is.
+		$email = self::email_from_verified_claims( $claims );
+		if ( is_wp_error( $email ) ) {
+			return $email;
+		}
 		$full_name  = $request->get_param( 'fullName' );
 		$full_name  = is_array( $full_name ) ? $full_name : array();
 		$given      = isset( $full_name['givenName'] ) ? sanitize_text_field( (string) $full_name['givenName'] ) : '';
@@ -263,10 +266,57 @@ class HWBL_Auth_Google {
 	}
 
 	/**
-	 * Find by Google subject, else email, else create a subscriber.
+	 * Email from a verified ID-token claim, or empty when the token has none.
+	 *
+	 * An email claim that Google has not marked verified is rejected. The
+	 * app's email field is never consulted.
+	 *
+	 * @param array<string, mixed> $claims JWT claims.
+	 * @return string|WP_Error
+	 */
+	private static function email_from_verified_claims( array $claims ) {
+		if ( ! isset( $claims['email'] ) || '' === trim( (string) $claims['email'] ) ) {
+			return '';
+		}
+		$email = sanitize_email( (string) $claims['email'] );
+		if ( ! is_email( $email ) ) {
+			return new WP_Error(
+				'hwbl_google_email_invalid',
+				__( 'Google token email is invalid.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 401 )
+			);
+		}
+		if ( ! self::claim_is_true( isset( $claims['email_verified'] ) ? $claims['email_verified'] : null ) ) {
+			return new WP_Error(
+				'hwbl_google_email_unverified',
+				__( 'Google has not verified this email address.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 401 )
+			);
+		}
+		return $email;
+	}
+
+	/**
+	 * True for boolean true and the string forms Google and Apple send.
+	 *
+	 * @param mixed $value Claim value.
+	 * @return bool
+	 */
+	private static function claim_is_true( $value ) {
+		if ( true === $value || 1 === $value ) {
+			return true;
+		}
+		return is_string( $value ) && in_array( strtolower( $value ), array( 'true', '1' ), true );
+	}
+
+	/**
+	 * Find by Google subject, else create a subscriber.
+	 *
+	 * Accounts are never linked by email. A matching address on an existing
+	 * member stays that member's until they sign in some other way.
 	 *
 	 * @param string $sub    Google user id.
-	 * @param string $email  Email from token or app hint.
+	 * @param string $email  Verified email from the token, or empty.
 	 * @param string $given  Given name.
 	 * @param string $family Family name.
 	 * @return WP_User|WP_Error
@@ -283,12 +333,12 @@ class HWBL_Auth_Google {
 			return $users[0];
 		}
 
-		if ( $email && is_email( $email ) ) {
-			$by_email = get_user_by( 'email', $email );
-			if ( $by_email instanceof WP_User ) {
-				update_user_meta( (int) $by_email->ID, self::META_SUB, $sub );
-				return $by_email;
-			}
+		if ( $email && is_email( $email ) && email_exists( $email ) ) {
+			return new WP_Error(
+				'hwbl_google_email_exists',
+				__( 'An account with this email already exists. Sign in on the website with your password. Sign in with Google does not take over that account.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 409 )
+			);
 		}
 
 		$login = 'google_' . substr( hash( 'sha256', $sub ), 0, 12 );
@@ -302,6 +352,11 @@ class HWBL_Auth_Google {
 		$display = trim( $given . ' ' . $family );
 		if ( '' === $display ) {
 			$display = $login;
+		}
+
+		$disposable = HWBL_Disposable_Email::reject_if_disposable( $email );
+		if ( $disposable ) {
+			return $disposable;
 		}
 
 		$role = apply_filters( 'hwbl_google_new_user_role', 'subscriber' );
@@ -321,6 +376,9 @@ class HWBL_Auth_Google {
 		}
 
 		update_user_meta( (int) $uid, self::META_SUB, $sub );
+		if ( class_exists( 'HWBL_Usage_Report' ) ) {
+			HWBL_Usage_Report::stamp_source( (int) $uid, 'google' );
+		}
 		$user = get_userdata( (int) $uid );
 		if ( ! $user instanceof WP_User ) {
 			return new WP_Error( 'hwbl_google_user', __( 'Could not create account.', 'hidden-word-bible-lessons' ), array( 'status' => 500 ) );
