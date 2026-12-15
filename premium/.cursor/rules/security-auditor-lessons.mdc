@@ -46,6 +46,7 @@ Core's posts controller lets **anyone, logged out,** read every **published** po
 
 - Every admin action, AJAX handler and form post: `check_ajax_referer` / `wp_verify_nonce` **and** `current_user_can`. A nonce alone is not authorization.
 - `wp_ajax_nopriv_*` means "any visitor." Use it only when intended, and say why in a comment.
+- **Never overwrite an existing customer/contact/member record by email lookup on a public (`nopriv`) form** (Koinonia connect-card, Trade Dispatch `[trdsp_booking]`). When a public form matches an existing record by email, keep the ID if needed for the new request/job, leave the existing record untouched, and store any differing submitted details on the request/job or in a pending review field for staff.
 - Validate and sanitize all input (`sanitize_text_field`, `absint`, `sanitize_email`, `wp_kses_post`). Escape all output (`esc_html`, `esc_attr`, `esc_url`, `wp_kses_post`). Use `$wpdb->prepare()` for every query with a variable.
 - No direct file access: `if ( ! defined( 'ABSPATH' ) ) { exit; }`. Never expose or `include` user-supplied paths (path traversal). Validate upload type and size. Store private uploads outside the public uploads URL or behind a capability-checked download.
 - Do not use `unserialize()` on user input. Do not `eval`. Do not open redirects (use `wp_safe_redirect` with an allowed host).
@@ -54,7 +55,7 @@ Core's posts controller lets **anyone, logged out,** read every **published** po
 
 ## 6. Release checklist (do not call a plugin done without it)
 
-1. Search the change for `register_post_type`, `register_taxonomy`, `register_rest_route`, `register_meta`, `wp_ajax_nopriv_`, `__return_true`, `$_POST`, `$_GET`, `$_REQUEST`.
+1. Search the change for `register_post_type`, `register_taxonomy`, `register_rest_route`, `register_meta`, `wp_ajax_nopriv_`, `__return_true`, `$_POST`, `$_GET`, `$_REQUEST`, and any auth work: `id_token`, `auth/google`, `auth/apple`, `email_verified`, `get_user_by( 'email'`, `email_hint`.
 2. For each hit, answer: who can call this, logged out? What data can they get? What can they change?
 3. Run the logged-out REST test from section 1 on a test site that has demo data. Record what you checked in the changelog or PR notes.
 4. `php -l` every touched file.
@@ -65,3 +66,13 @@ Core's posts controller lets **anyone, logged out,** read every **published** po
 - Reproduce it, fix the root cause, then **search every other plugin for the same class of bug** before replying.
 - Add the lesson to this rule file (and copy it across the workspaces) so it cannot return.
 - Reply to the auditor politely, state the fixed version, and ship the fix to wordpress.org and live sites.
+
+## 8. Sign in with Google, Apple, or any other ID token
+
+Reported against Hidden Word Bible Lessons (`class-auth-google.php`, and the same pattern in `class-auth-apple.php`).
+
+- Verify the token (signature, issuer, audience, expiry), then require `email_verified` to be strictly true before trusting an `email` claim. Missing, `false`, and the string `"false"` are not verified. Google and Apple send both booleans and the string `"true"`.
+- The account key is the provider subject (`sub`), stored in user meta. Never call `get_user_by( 'email' )` and then save that `sub` onto the existing user.
+- Never use an email posted by the app as a fallback when the token omits `email`. That field is attacker-controlled.
+- If the verified email already belongs to a member who is not this `sub`, refuse the sign-in (REST: safe **409** or equivalent). Do not merge the accounts or mint a session for the wrong user.
+- Before release on auth code, fleet-grep sibling plugins for the same anti-patterns (see checklist item 1).
