@@ -6,4 +6,6 @@ Thank you **kta1kri** for responsibly reporting that Sign in with Google could t
 
 We applied the same hardening across our other companion OAuth integrations (NewsWK App API, Vicksburg App API, Wedding Party RSVP Pro, Trade Dispatch Pro).
 
+Thank you again for the prayer-request reports. 2.5.1 limited each cohort wall to that cohort’s members. 2.5.2 limits the wp-admin Prayer Requests list to people who can edit others’ posts, and stops storing the prayer text in the post title.
+
 If you need a contact address for future reports, please use the plugin security policy on thehiddenword.org once `security.txt` delivery is corrected (support@thehiddenword.org has bounced).
