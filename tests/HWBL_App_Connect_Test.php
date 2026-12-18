@@ -103,4 +103,25 @@ class HWBL_App_Connect_Test extends TestCase {
 			HWBL_App_Connect::build_auth_deep_link( 'https://grace.example', 'ABCDEFGHIJKL', '' )
 		);
 	}
+
+	/**
+	 * A return that already has site= must not be placed ahead of the real site.
+	 */
+	public function test_return_url_rejects_injected_site() {
+		$poison = 'hwbl://auth?site=https://attacker.example';
+		$this->assertSame( '', HWBL_App_Connect::sanitize_return_url( $poison ) );
+		$this->assertSame( '', HWBL_App_Connect::sanitize_return_url( 'hwbl://auth#attacker' ) );
+		$this->assertSame( '', HWBL_App_Connect::sanitize_return_url( 'hwbl://auth/extra' ) );
+
+		$deep = HWBL_App_Connect::build_auth_deep_link(
+			'https://grace.example',
+			'ABCDEFGHIJKL',
+			$poison
+		);
+		$this->assertSame(
+			'hwbl://auth?site=https%3A%2F%2Fgrace.example&code=ABCDEFGHIJKL',
+			$deep
+		);
+		$this->assertStringNotContainsString( 'attacker.example', $deep );
+	}
 }

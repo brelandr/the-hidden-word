@@ -8,4 +8,6 @@ We applied the same hardening across our other companion OAuth integrations (New
 
 Thank you again for the prayer-request reports. 2.5.1 limited each cohort wall to that cohort’s members. 2.5.2 limits the wp-admin Prayer Requests list to people who can edit others’ posts, and stops storing the prayer text in the post title.
 
+Thank you for the app-connect report. 2.5.3 rejects a return link that already has a query string, so a second `site` cannot be placed ahead of the church that issued the one-time code.
+
 If you need a contact address for future reports, please use the plugin security policy on thehiddenword.org once `security.txt` delivery is corrected (support@thehiddenword.org has bounced).
