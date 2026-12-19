@@ -379,9 +379,26 @@ if ( ! function_exists( 'current_user_can' ) ) {
 	 * @param string $cap Capability.
 	 * @return bool
 	 */
-	function current_user_can( $cap ) {
+	function current_user_can( $cap, ...$args ) {
+		unset( $args );
+		if ( isset( $GLOBALS['hwbl_test_caps'] ) && is_array( $GLOBALS['hwbl_test_caps'] ) ) {
+			return ! empty( $GLOBALS['hwbl_test_caps'][ $cap ] );
+		}
 		unset( $cap );
 		return get_current_user_id() > 0;
+	}
+}
+
+if ( ! function_exists( 'get_posts' ) ) {
+	/**
+	 * @param array<string, mixed> $args Query args.
+	 * @return array<int, int>
+	 */
+	function get_posts( $args = array() ) {
+		unset( $args );
+		return isset( $GLOBALS['hwbl_test_get_posts'] ) && is_array( $GLOBALS['hwbl_test_get_posts'] )
+			? $GLOBALS['hwbl_test_get_posts']
+			: array();
 	}
 }
 

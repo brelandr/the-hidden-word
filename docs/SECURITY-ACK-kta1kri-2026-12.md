@@ -10,4 +10,6 @@ Thank you again for the prayer-request reports. 2.5.1 limited each cohort wall t
 
 Thank you for the app-connect report. 2.5.3 rejects a return link that already has a query string, so a second `site` cannot be placed ahead of the church that issued the one-time code.
 
+Thank you for the reading-plan journal report. 2.5.5 limits the leader inbox to people who can edit others' posts, or to a leader of a cohort, and a leader sees only members of the cohorts they lead. Contributors and Authors can no longer read those shared reflections. The public readme now thanks you for each of these reports.
+
 If you need a contact address for future reports, please use the plugin security policy on thehiddenword.org once `security.txt` delivery is corrected (support@thehiddenword.org has bounced).
