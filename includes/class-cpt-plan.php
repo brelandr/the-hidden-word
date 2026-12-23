@@ -806,4 +806,154 @@ class HWBL_CPT_Plan {
 		}
 		return $text;
 	}
+
+	/**
+	 * Parse a numbered series week from a plan title.
+	 *
+	 * Divorce Recovery uses "Week N: …". The companion study uses
+	 * "The Next Chapter — Week N: …". Other topics may also use "Week N:".
+	 *
+	 * @param string $title Plan title.
+	 * @param string $topic Plan topic slug.
+	 * @return array{series:string,week:int}|null
+	 */
+	public static function parse_series_week( $title, $topic = '' ) {
+		$title = self::plain_text( $title );
+		$topic = sanitize_key( (string) $topic );
+		if ( preg_match( '/The Next Chapter\s*[—–-]+\s*Week\s+(\d+)/u', $title, $m ) ) {
+			return array(
+				'series' => 'next-chapter',
+				'week'   => (int) $m[1],
+			);
+		}
+		if ( preg_match( '/^Week\s+(\d+)\s*:/u', $title, $m ) ) {
+			$series = ( 'divorce-recovery' === $topic ) ? 'divorce-recovery-weeks' : ( 'week-topic:' . $topic );
+			return array(
+				'series' => $series,
+				'week'   => (int) $m[1],
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * Target series/week after the current one.
+	 *
+	 * Divorce Recovery Week 5 continues into The Next Chapter Week 1.
+	 *
+	 * @param array{series:string,week:int}|null $parsed Current series week.
+	 * @return array{series:string,week:int}|null
+	 */
+	public static function next_series_target( $parsed ) {
+		if ( ! is_array( $parsed ) || empty( $parsed['series'] ) || empty( $parsed['week'] ) ) {
+			return null;
+		}
+		$series = (string) $parsed['series'];
+		$week   = (int) $parsed['week'];
+		if ( 'divorce-recovery-weeks' === $series && $week >= 5 ) {
+			return array(
+				'series' => 'next-chapter',
+				'week'   => 1,
+			);
+		}
+		return array(
+			'series' => $series,
+			'week'   => $week + 1,
+		);
+	}
+
+	/**
+	 * Sort key so series weeks stay in reading order on the plan list.
+	 *
+	 * @param array<string, mixed> $plan Plan summary.
+	 * @return array{0:int,1:int,2:string}
+	 */
+	public static function list_sort_key( $plan ) {
+		$title  = (string) ( $plan['title'] ?? '' );
+		$topic  = (string) ( $plan['topic'] ?? '' );
+		$parsed = self::parse_series_week( $title, $topic );
+		if ( $parsed && 'divorce-recovery-weeks' === $parsed['series'] ) {
+			return array( 10, (int) $parsed['week'], $title );
+		}
+		if ( $parsed && 'next-chapter' === $parsed['series'] ) {
+			return array( 20, (int) $parsed['week'], $title );
+		}
+		if ( $parsed ) {
+			return array( 30, (int) $parsed['week'], $title );
+		}
+		return array( 50, 0, $title );
+	}
+
+	/**
+	 * Compare two plan summaries for list order.
+	 *
+	 * @param array<string, mixed> $a First plan.
+	 * @param array<string, mixed> $b Second plan.
+	 * @return int
+	 */
+	public static function compare_list_order( $a, $b ) {
+		$ka = self::list_sort_key( is_array( $a ) ? $a : array() );
+		$kb = self::list_sort_key( is_array( $b ) ? $b : array() );
+		if ( $ka[0] !== $kb[0] ) {
+			return $ka[0] <=> $kb[0];
+		}
+		if ( $ka[1] !== $kb[1] ) {
+			return $ka[1] <=> $kb[1];
+		}
+		return strcasecmp( (string) $ka[2], (string) $kb[2] );
+	}
+
+	/**
+	 * Next published week in the same series, if any.
+	 *
+	 * @param int $plan_id Current plan ID.
+	 * @return array{id:int,title:string,url:string,week:int,series:string}|null
+	 */
+	public static function get_next_series_plan( $plan_id ) {
+		$plan_id = (int) $plan_id;
+		$plan    = self::get_plan_data( $plan_id, false );
+		if ( ! $plan ) {
+			return null;
+		}
+		$target = self::next_series_target( self::parse_series_week( (string) $plan['title'], (string) $plan['topic'] ) );
+		if ( ! $target ) {
+			return null;
+		}
+
+		$posts = get_posts(
+			array(
+				'post_type'      => self::POST_TYPE,
+				'post_status'    => 'publish',
+				'posts_per_page' => 200,
+				'orderby'        => 'title',
+				'order'          => 'ASC',
+			)
+		);
+		foreach ( (array) $posts as $post ) {
+			$pid = is_object( $post ) ? (int) $post->ID : (int) $post;
+			if ( $pid < 1 || $pid === $plan_id ) {
+				continue;
+			}
+			$topic  = (string) get_post_meta( $pid, self::META_TOPIC, true );
+			$title  = self::plain_title( $pid );
+			$parsed = self::parse_series_week( $title, $topic );
+			if ( ! $parsed ) {
+				continue;
+			}
+			if ( (string) $parsed['series'] === (string) $target['series'] && (int) $parsed['week'] === (int) $target['week'] ) {
+				$url = get_permalink( $pid );
+				if ( ! $url ) {
+					continue;
+				}
+				return array(
+					'id'     => $pid,
+					'title'  => $title,
+					'url'    => (string) $url,
+					'week'   => (int) $parsed['week'],
+					'series' => (string) $parsed['series'],
+				);
+			}
+		}
+		return null;
+	}
 }

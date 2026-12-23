@@ -210,28 +210,28 @@ class HWBL_Verse_Tags {
 		$chapter = (int) $request->get_param( 'chapter' );
 		$verse   = (int) $request->get_param( 'verse' );
 
-		$sql    = "SELECT * FROM {$table} WHERE user_id = %d";
-		$params = array( $user_id );
-		if ( $tag ) {
-			$sql     .= ' AND tag = %s';
-			$params[] = $tag;
-		}
-		if ( $book_id > 0 ) {
-			$sql     .= ' AND book_id = %d';
-			$params[] = $book_id;
-		}
-		if ( $chapter > 0 ) {
-			$sql     .= ' AND chapter = %d';
-			$params[] = $chapter;
-		}
-		if ( $verse > 0 ) {
-			$sql     .= ' AND verse = %d';
-			$params[] = $verse;
-		}
-		$sql .= ' ORDER BY tag ASC, book_id ASC, chapter ASC, verse ASC LIMIT 500';
+		$tag     = $tag ? $tag : '';
+		$book_id = $book_id > 0 ? $book_id : 0;
+		$chapter = $chapter > 0 ? $chapter : 0;
+		$verse   = $verse > 0 ? $verse : 0;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
-		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE user_id = %d AND ( %s = \'\' OR tag = %s ) AND ( %d = 0 OR book_id = %d ) AND ( %d = 0 OR chapter = %d ) AND ( %d = 0 OR verse = %d ) ORDER BY tag ASC, book_id ASC, chapter ASC, verse ASC LIMIT 500',
+				$table,
+				$user_id,
+				$tag,
+				$tag,
+				$book_id,
+				$book_id,
+				$chapter,
+				$chapter,
+				$verse,
+				$verse
+			),
+			ARRAY_A
+		);
 		$labels = array();
 		$items  = array();
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {

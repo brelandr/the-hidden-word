@@ -98,6 +98,12 @@ class HWBL_Plan_Seed {
 			self::seed_phase20_plans();
 			$ver = 16;
 		}
+		if ( $ver < 17 ) {
+			// Companion dating study, plus a Week 5 pointer and next-week notes.
+			self::seed_phase20_plans();
+			self::seed_phase21_plans();
+			$ver = 17;
+		}
 		update_option( self::OPT_SEEDED, (string) $ver, false );
 
 		if ( ! get_option( 'hwbl_plan_stand_firm_seeded' ) ) {
@@ -891,6 +897,13 @@ class HWBL_Plan_Seed {
 	 */
 	public static function seed_phase20_plans() {
 		self::seed_phase_definitions_file( 20 );
+	}
+
+	/**
+	 * Phase 21: The Next Chapter (five 7-day companion plans).
+	 */
+	public static function seed_phase21_plans() {
+		self::seed_phase_definitions_file( 21 );
 	}
 
 	/**

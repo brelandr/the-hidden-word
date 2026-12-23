@@ -404,15 +404,6 @@ class HWBL_Bible_Notes {
 	}
 
 	/**
-	 * Select columns including framework fields.
-	 *
-	 * @return string
-	 */
-	private static function select_cols() {
-		return 'id, book_id, chapter, verse, note, framework, sections, updated_at';
-	}
-
-	/**
 	 * Get one note.
 	 *
 	 * @param int $user_id User.
@@ -424,10 +415,10 @@ class HWBL_Bible_Notes {
 	public static function get_note( $user_id, $book_id, $chapter, $verse = 0 ) {
 		global $wpdb;
 		$table = self::table_name();
-		$cols  = self::select_cols();
 		$row   = $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare(
-				"SELECT {$cols} FROM {$table} WHERE user_id = %d AND book_id = %d AND chapter = %d AND verse = %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				'SELECT id, book_id, chapter, verse, note, framework, sections, updated_at FROM %i WHERE user_id = %d AND book_id = %d AND chapter = %d AND verse = %d LIMIT 1',
+				$table,
 				(int) $user_id,
 				(int) $book_id,
 				(int) $chapter,
@@ -449,10 +440,10 @@ class HWBL_Bible_Notes {
 	public static function get_for_chapter( $user_id, $book_id, $chapter ) {
 		global $wpdb;
 		$table = self::table_name();
-		$cols  = self::select_cols();
 		$rows  = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare(
-				"SELECT {$cols} FROM {$table} WHERE user_id = %d AND book_id = %d AND chapter = %d ORDER BY verse ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				'SELECT id, book_id, chapter, verse, note, framework, sections, updated_at FROM %i WHERE user_id = %d AND book_id = %d AND chapter = %d ORDER BY verse ASC',
+				$table,
 				(int) $user_id,
 				(int) $book_id,
 				(int) $chapter
@@ -653,14 +644,14 @@ class HWBL_Bible_Notes {
 	public static function rest_timeline( $request ) {
 		global $wpdb;
 		$table    = self::table_name();
-		$cols     = self::select_cols();
 		$page     = max( 1, (int) $request->get_param( 'page' ) );
 		$per_page = min( 100, max( 1, (int) $request->get_param( 'per_page' ) ) );
 		$offset   = ( $page - 1 ) * $per_page;
 
 		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare(
-				"SELECT {$cols} FROM {$table} WHERE user_id = %d ORDER BY updated_at DESC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				'SELECT id, book_id, chapter, verse, note, framework, sections, updated_at FROM %i WHERE user_id = %d ORDER BY updated_at DESC LIMIT %d OFFSET %d',
+				$table,
 				get_current_user_id(),
 				$per_page,
 				$offset

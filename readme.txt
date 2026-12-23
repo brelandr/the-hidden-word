@@ -4,7 +4,7 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.5.5
+Stable tag: 2.5.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -135,22 +135,17 @@ The hub operator’s policy for The Hidden Word (accounts, AI Ask, gospel-respon
 
 == Security acknowledgments ==
 
-Thank you, kta1kri, for these reports:
-
-* Sign in with Google and Apple (2.4.0, 2.5.0): verified email required; accounts match only by provider subject.
-* Prayer walls (2.5.1): a cohort wall is limited to that cohort.
-* Prayer Requests in wp-admin (2.5.2): list limited to editors; prayer text is not stored in the title.
-* App connect (2.5.3): a return link cannot carry its own site address.
-* Leader journal inbox (2.5.5): Contributors and Authors cannot read shared reflections. Editors and assigned leaders can; a leader sees only their cohort members.
+Thank you, kta1kri, for coordinated reports that led to these fixes: Sign in with Google and Apple now require a verified email and match accounts only by provider subject; a cohort prayer wall is limited to that cohort; the wp-admin Prayer Requests list is limited to editors and prayer text is not stored in the title; an app-connect return link cannot carry its own site address; Contributors and Authors cannot read leader-shared journal reflections, and a leader sees only their cohort members; hub church-directory registration requires a one-time challenge from the church site and does not treat a public app-config response as proof of ownership.
 
 == Changelog ==
 
-= 2.5.5 =
-* Security: Thank you to kta1kri. The leader journal inbox is closed to Contributors and Authors. Please update.
+= 2.5.7 =
+* Security: Hub church registration now requires a one-time challenge from the church site, keeps listing updates pending for hub review, and refuses private or redirected verification fetches. Please update.
+* Reading plans: The Next Chapter is a five-week companion to Divorce Recovery, and each series week ends with a button for the next week.
 
 Older releases are listed in changelog.txt.
 
 == Upgrade Notice ==
 
-= 2.5.5 =
-Security update. Thank you to kta1kri for the reports listed above. Please update.
+= 2.5.7 =
+Security update. Please update.

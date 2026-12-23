@@ -27,12 +27,21 @@ if ( ! function_exists( '__' ) ) {
 		return $text;
 	}
 }
+if ( ! function_exists( 'esc_html' ) ) {
+	/**
+	 * @param string $text Text.
+	 * @return string
+	 */
+	function esc_html( $text ) {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
 if ( ! function_exists( 'esc_html_e' ) ) {
 	/**
 	 * @param string $text Text.
 	 */
 	function esc_html_e( $text ) {
-		echo htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+		echo esc_html( $text );
 	}
 }
 if ( ! function_exists( 'apply_filters' ) ) {
@@ -60,9 +69,9 @@ function hwbl_assert( $cond, $label ) {
 	$total++;
 	if ( $cond ) {
 		$pass++;
-		echo "OK  $label\n";
+		echo 'OK  ' . esc_html( $label ) . "\n";
 	} else {
-		echo "FAIL $label\n";
+		echo 'FAIL ' . esc_html( $label ) . "\n";
 	}
 }
 
@@ -72,5 +81,5 @@ hwbl_assert( ! HWBL_Crisis_Guard::is_crisis( 'I feel anxious about work' ), 'ign
 hwbl_assert( false !== strpos( HWBL_Crisis_Guard::helpline_plain(), '988' ), 'helpline includes 988' );
 hwbl_assert( false !== strpos( HWBL_Crisis_Guard::helpline_html(), 'iasp.info' ), 'html includes IASP' );
 
-echo "Passed $pass / $total\n";
+echo 'Passed ' . (int) $pass . ' / ' . (int) $total . "\n";
 exit( $pass === $total ? 0 : 1 );

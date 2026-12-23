@@ -28,6 +28,8 @@ class HWBL_Church_Network {
 	const META_STATUS    = '_hwbl_church_status';
 	const OPT_STATUS       = 'hwbl_network_status';
 	const OPT_HUB_TOKEN    = 'hwbl_network_hub_token';
+	const OPT_CHALLENGE    = 'hwbl_network_challenge';
+	const META_PENDING_UPDATE = '_hwbl_church_pending_update';
 	const OPT_IOS_STORE    = 'hwbl_app_store_ios_url';
 	const OPT_ANDROID_STORE = 'hwbl_app_store_android_url';
 	const DEFAULT_HUB      = 'https://thehiddenword.org';
@@ -163,7 +165,28 @@ class HWBL_Church_Network {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( __CLASS__, 'rest_register_church' ),
+				// Public because a church site posts here with no hub user session.
+				// Ownership is proved by a one-time challenge the church admin minted.
 				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			'hwbl/v1',
+			'/network/proof',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'rest_prove_registration' ),
+				// Public because the hub fetches this from the church with no church login.
+				// The response is only { ok, siteUrl } when the one-time challenge matches.
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'challenge' => array(
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
+				),
 			)
 		);
 
@@ -482,12 +505,13 @@ class HWBL_Church_Network {
 			}
 		}
 
-		$site_url = isset( $params['siteUrl'] ) ? untrailingslashit( esc_url_raw( (string) $params['siteUrl'] ) ) : '';
-		$name     = isset( $params['name'] ) ? sanitize_text_field( (string) $params['name'] ) : '';
-		$city     = isset( $params['city'] ) ? sanitize_text_field( (string) $params['city'] ) : '';
-		$state    = isset( $params['state'] ) ? sanitize_text_field( (string) $params['state'] ) : '';
-		$zip      = isset( $params['zip'] ) ? sanitize_text_field( (string) $params['zip'] ) : '';
-		$logo     = isset( $params['logoUrl'] ) ? esc_url_raw( (string) $params['logoUrl'] ) : '';
+		$site_url  = isset( $params['siteUrl'] ) ? untrailingslashit( esc_url_raw( (string) $params['siteUrl'] ) ) : '';
+		$name      = isset( $params['name'] ) ? sanitize_text_field( (string) $params['name'] ) : '';
+		$city      = isset( $params['city'] ) ? sanitize_text_field( (string) $params['city'] ) : '';
+		$state     = isset( $params['state'] ) ? sanitize_text_field( (string) $params['state'] ) : '';
+		$zip       = isset( $params['zip'] ) ? sanitize_text_field( (string) $params['zip'] ) : '';
+		$logo      = isset( $params['logoUrl'] ) ? esc_url_raw( (string) $params['logoUrl'] ) : '';
+		$challenge = isset( $params['challenge'] ) ? sanitize_text_field( (string) $params['challenge'] ) : '';
 
 		if ( ! $site_url || ! preg_match( '#^https://#i', $site_url ) ) {
 			return new WP_Error(
@@ -497,9 +521,18 @@ class HWBL_Church_Network {
 			);
 		}
 
+		if ( strlen( $challenge ) < 32 ) {
+			return self::verify_failed_error();
+		}
+
 		$host_check = self::assert_public_https_host( $site_url );
 		if ( is_wp_error( $host_check ) ) {
 			return $host_check;
+		}
+
+		$proved = self::verify_remote_registration_proof( $site_url, $challenge );
+		if ( is_wp_error( $proved ) ) {
+			return $proved;
 		}
 
 		$verified = self::verify_remote_app_config( $site_url );
@@ -518,18 +551,45 @@ class HWBL_Church_Network {
 		}
 
 		$existing_id = self::find_church_by_site_url( $site_url );
-		$postarr     = array(
-			'post_type'   => self::CPT,
-			'post_title'  => $name,
-			'post_status' => 'publish',
-		);
-
 		if ( $existing_id ) {
-			$postarr['ID'] = $existing_id;
-			$post_id       = wp_update_post( $postarr, true );
-		} else {
-			$post_id = wp_insert_post( $postarr, true );
+			// Keep the live listing unchanged until a hub editor reviews the update.
+			update_post_meta(
+				$existing_id,
+				self::META_PENDING_UPDATE,
+				array(
+					'name'    => $name,
+					'city'    => $city,
+					'state'   => $state,
+					'zip'     => $zip,
+					'logoUrl' => $logo,
+					'at'      => time(),
+				)
+			);
+			$current_status = (string) get_post_meta( $existing_id, self::META_STATUS, true );
+			if ( ! $current_status ) {
+				$current_status = 'pending';
+			}
+			return new WP_REST_Response(
+				array(
+					'ok'            => true,
+					'id'            => (int) $existing_id,
+					'status'        => $current_status,
+					'siteUrl'       => $site_url,
+					'name'          => get_the_title( $existing_id ),
+					'pendingUpdate' => true,
+				),
+				200
+			);
 		}
+
+		$post_id = wp_insert_post(
+			array(
+				'post_type'   => self::CPT,
+				'post_title'  => $name,
+				'post_status' => 'publish',
+			),
+			true
+		);
 
 		if ( is_wp_error( $post_id ) ) {
 			return $post_id;
@@ -540,13 +600,8 @@ class HWBL_Church_Network {
 		update_post_meta( $post_id, self::META_STATE, $state );
 		update_post_meta( $post_id, self::META_ZIP, $zip );
 		update_post_meta( $post_id, self::META_LOGO, $logo );
-
-		$current_status = (string) get_post_meta( $post_id, self::META_STATUS, true );
-		if ( ! in_array( $current_status, array( 'active', 'pending' ), true ) ) {
-			// First registration lands pending for hub review; re-register keeps status.
-			update_post_meta( $post_id, self::META_STATUS, 'pending' );
-			$current_status = 'pending';
-		}
+		update_post_meta( $post_id, self::META_STATUS, 'pending' );
+		$current_status = 'pending';
 
 		/**
 		 * Filter whether a newly verified registration should auto-activate.
@@ -561,13 +616,13 @@ class HWBL_Church_Network {
 
 		return new WP_REST_Response(
 			array(
-				'ok'       => true,
-				'id'       => (int) $post_id,
-				'status'   => $current_status,
-				'siteUrl'  => $site_url,
-				'name'     => $name,
+				'ok'      => true,
+				'id'      => (int) $post_id,
+				'status'  => $current_status,
+				'siteUrl' => $site_url,
+				'name'    => $name,
 			),
-			$existing_id ? 200 : 201
+			201
 		);
 	}
 
@@ -601,15 +656,138 @@ class HWBL_Church_Network {
 	}
 
 	/**
+	 * Church site: mint a one-time registration challenge.
+	 *
+	 * @return string
+	 */
+	public static function mint_registration_challenge() {
+		$challenge = bin2hex( random_bytes( 16 ) );
+		update_option(
+			self::OPT_CHALLENGE,
+			array(
+				'token'   => $challenge,
+				'expires' => time() + ( 15 * MINUTE_IN_SECONDS ),
+			),
+			false
+		);
+		return $challenge;
+	}
+
+	/**
+	 * Church site: prove a hub registration challenge.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function rest_prove_registration( $request ) {
+		$rate = self::check_proof_rate_limit();
+		if ( is_wp_error( $rate ) ) {
+			return $rate;
+		}
+
+		$provided = sanitize_text_field( (string) $request->get_param( 'challenge' ) );
+		$stored   = get_option( self::OPT_CHALLENGE, array() );
+		$token    = ( is_array( $stored ) && ! empty( $stored['token'] ) ) ? (string) $stored['token'] : '';
+		$expires  = ( is_array( $stored ) && ! empty( $stored['expires'] ) ) ? (int) $stored['expires'] : 0;
+
+		if ( '' === $token || $expires < time() || ! hash_equals( $token, $provided ) ) {
+			return new WP_Error(
+				'hwbl_proof_failed',
+				__( 'Church registration could not be verified.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		delete_option( self::OPT_CHALLENGE );
+
+		return new WP_REST_Response(
+			array(
+				'ok'      => true,
+				'siteUrl' => untrailingslashit( home_url() ),
+			)
+		);
+	}
+
+	/**
+	 * Limit public proof checks (per IP, per hour).
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function check_proof_rate_limit() {
+		$ip = '';
+		if ( isset( $_SERVER['REMOTE_ADDR'] ) ) {
+			$ip = sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) );
+		}
+		if ( ! $ip ) {
+			$ip = 'unknown';
+		}
+
+		$max   = (int) apply_filters( 'hwbl_proof_rate_limit', 30 );
+		$max   = $max > 0 ? $max : 30;
+		$key   = 'hwbl_proof_rl_' . md5( $ip );
+		$count = (int) get_transient( $key );
+		if ( $count >= $max ) {
+			return new WP_Error(
+				'hwbl_rate_limited',
+				__( 'Too many registration attempts. Try again later.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 429 )
+			);
+		}
+		set_transient( $key, $count + 1, HOUR_IN_SECONDS );
+		return true;
+	}
+
+	/**
+	 * Uniform remote-verification failure. Distinct fetch errors would leak
+	 * whether an internal host answered.
+	 *
+	 * @return WP_Error
+	 */
+	private static function verify_failed_error() {
+		return new WP_Error(
+			'hwbl_verify_failed',
+			__( 'Church site could not be verified.', 'hidden-word-bible-lessons' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	/**
 	 * Reject localhost / private hosts for remote verification.
 	 *
 	 * @param string $site_url Candidate church URL.
 	 * @return true|WP_Error
 	 */
 	public static function assert_public_https_host( $site_url ) {
-		$host = (string) wp_parse_url( $site_url, PHP_URL_HOST );
-		$host = strtolower( $host );
-		if ( ! $host ) {
+		$resolved = self::resolve_public_https_target( $site_url );
+		if ( is_wp_error( $resolved ) ) {
+			return $resolved;
+		}
+		return true;
+	}
+
+	/**
+	 * Resolve a church URL to a public IP and refuse private or reserved targets.
+	 *
+	 * @param string $site_url Candidate church URL.
+	 * @return array{host:string,ip:string,port:int}|WP_Error
+	 */
+	public static function resolve_public_https_target( $site_url ) {
+		$parts = wp_parse_url( $site_url );
+		if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) ) {
+			return new WP_Error(
+				'hwbl_invalid_site',
+				__( 'A valid HTTPS siteUrl is required.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 400 )
+			);
+		}
+		if ( 'https' !== strtolower( (string) $parts['scheme'] ) ) {
+			return new WP_Error(
+				'hwbl_invalid_site',
+				__( 'A valid HTTPS siteUrl is required.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 400 )
+			);
+		}
+		if ( ! empty( $parts['user'] ) || ! empty( $parts['pass'] ) ) {
 			return new WP_Error(
 				'hwbl_invalid_site',
 				__( 'A valid HTTPS siteUrl is required.', 'hidden-word-bible-lessons' ),
@@ -617,17 +795,209 @@ class HWBL_Church_Network {
 			);
 		}
 
-		if (
-			'localhost' === $host
-			|| preg_match( '/\.local$/', $host )
-			|| preg_match( '/^(127\.|10\.|192\.168\.|169\.254\.)/', $host )
-			|| preg_match( '/^172\.(1[6-9]|2[0-9]|3[0-1])\./', $host )
-		) {
+		$port = isset( $parts['port'] ) ? (int) $parts['port'] : 443;
+		if ( 443 !== $port ) {
 			return new WP_Error(
 				'hwbl_private_host',
 				__( 'Church site URL must be a public HTTPS hostname.', 'hidden-word-bible-lessons' ),
 				array( 'status' => 400 )
 			);
+		}
+
+		$host = strtolower( trim( (string) $parts['host'], '[]' ) );
+		if ( ! $host || 'localhost' === $host || preg_match( '/\.(local|localhost|internal)$/', $host ) ) {
+			return new WP_Error(
+				'hwbl_private_host',
+				__( 'Church site URL must be a public HTTPS hostname.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$ips = self::resolve_host_ips( $host );
+		if ( empty( $ips ) ) {
+			return new WP_Error(
+				'hwbl_private_host',
+				__( 'Church site URL must be a public HTTPS hostname.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		foreach ( $ips as $ip ) {
+			if ( ! self::is_public_ip( $ip ) ) {
+				return new WP_Error(
+					'hwbl_private_host',
+					__( 'Church site URL must be a public HTTPS hostname.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 400 )
+				);
+			}
+		}
+
+		return array(
+			'host' => $host,
+			'ip'   => $ips[0],
+			'port' => $port,
+		);
+	}
+
+	/**
+	 * Resolve a hostname or numeric address to IP strings.
+	 *
+	 * @param string $host Hostname or IP literal.
+	 * @return string[]
+	 */
+	private static function resolve_host_ips( $host ) {
+		if ( defined( 'HWBL_TESTS' ) && ! empty( $GLOBALS['hwbl_test_resolved_ips'][ $host ] ) && is_array( $GLOBALS['hwbl_test_resolved_ips'][ $host ] ) ) {
+			return array_values( $GLOBALS['hwbl_test_resolved_ips'][ $host ] );
+		}
+
+		$literal = self::host_as_ip( $host );
+		if ( $literal ) {
+			return array( $literal );
+		}
+
+		$ips = array();
+		if ( function_exists( 'dns_get_record' ) ) {
+			$records = @dns_get_record( $host, DNS_A + DNS_AAAA ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( is_array( $records ) ) {
+				foreach ( $records as $record ) {
+					if ( ! empty( $record['ip'] ) ) {
+						$ips[] = $record['ip'];
+					}
+					if ( ! empty( $record['ipv6'] ) ) {
+						$ips[] = $record['ipv6'];
+					}
+				}
+			}
+		}
+		if ( empty( $ips ) ) {
+			$fallback = gethostbynamel( $host );
+			if ( is_array( $fallback ) ) {
+				$ips = $fallback;
+			}
+		}
+
+		return array_values( array_unique( array_filter( $ips ) ) );
+	}
+
+	/**
+	 * Convert decimal / hex / dotted host forms to an IP literal.
+	 *
+	 * @param string $host Host.
+	 * @return string Empty when the host is a name.
+	 */
+	private static function host_as_ip( $host ) {
+		if ( filter_var( $host, FILTER_VALIDATE_IP ) ) {
+			return $host;
+		}
+		if ( preg_match( '/^\d+$/', $host ) ) {
+			$num = (float) $host;
+			if ( $num >= 0 && $num <= 4294967295 ) {
+				return long2ip( (int) $num );
+			}
+		}
+		if ( preg_match( '/^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+)){3}$/i', $host ) ) {
+			$octets = array();
+			foreach ( explode( '.', $host ) as $part ) {
+				$octets[] = (int) ( 0 === stripos( $part, '0x' ) ? hexdec( $part ) : intval( $part, 0 ) );
+			}
+			if ( max( $octets ) <= 255 && min( $octets ) >= 0 ) {
+				return implode( '.', $octets );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Whether an IP is a public unicast address.
+	 *
+	 * @param string $ip IP address.
+	 * @return bool
+	 */
+	private static function is_public_ip( $ip ) {
+		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return false;
+		}
+		if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+			$packed = inet_pton( $ip );
+			if ( false !== $packed && 16 === strlen( $packed ) && substr( $packed, 0, 12 ) === str_repeat( "\x00", 10 ) . "\xff\xff" ) {
+				$ip = inet_ntop( substr( $packed, 12 ) );
+			}
+		}
+		return (bool) filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+	}
+
+	/**
+	 * GET a church URL with DNS pinning and no redirects.
+	 *
+	 * @param string $url Absolute HTTPS URL.
+	 * @return array|WP_Error
+	 */
+	private static function safe_remote_get( $url ) {
+		$target = self::resolve_public_https_target( $url );
+		if ( is_wp_error( $target ) ) {
+			return self::verify_failed_error();
+		}
+
+		$pin = static function ( $handle ) use ( $target ) {
+			if ( ! $handle ) {
+				return;
+			}
+			$resolve = $target['host'] . ':' . $target['port'] . ':' . $target['ip'];
+			if ( false !== strpos( $target['ip'], ':' ) ) {
+				$resolve = $target['host'] . ':' . $target['port'] . ':[' . $target['ip'] . ']';
+			}
+			curl_setopt( $handle, CURLOPT_RESOLVE, array( $resolve ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt
+		};
+
+		add_action( 'http_api_curl', $pin, 10, 1 );
+		$response = wp_remote_get(
+			$url,
+			array(
+				'timeout'             => 12,
+				'redirection'         => 0,
+				'limit_response_size' => 65536,
+				'reject_unsafe_urls'  => true,
+				'sslverify'           => true,
+				'headers'             => array( 'Accept' => 'application/json' ),
+			)
+		);
+		remove_action( 'http_api_curl', $pin, 10 );
+
+		if ( is_wp_error( $response ) ) {
+			return self::verify_failed_error();
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code >= 300 && $code < 400 ) {
+			return self::verify_failed_error();
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Confirm the church currently holds the registration challenge.
+	 *
+	 * @param string $site_url  Site URL.
+	 * @param string $challenge One-time challenge.
+	 * @return true|WP_Error
+	 */
+	private static function verify_remote_registration_proof( $site_url, $challenge ) {
+		$url      = untrailingslashit( $site_url ) . '/wp-json/hwbl/v1/network/proof?challenge=' . rawurlencode( $challenge );
+		$response = self::safe_remote_get( $url );
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		if ( 200 !== $code || ! is_array( $body ) || empty( $body['ok'] ) || empty( $body['siteUrl'] ) ) {
+			return self::verify_failed_error();
+		}
+
+		$remote = untrailingslashit( esc_url_raw( (string) $body['siteUrl'] ) );
+		if ( strtolower( $remote ) !== strtolower( untrailingslashit( $site_url ) ) ) {
+			return self::verify_failed_error();
 		}
 
 		return true;
@@ -636,46 +1006,28 @@ class HWBL_Church_Network {
 	/**
 	 * Fetch and validate remote app-config.
 	 *
+	 * App-config is public, so it is not proof of ownership. It only supplies
+	 * listing defaults after the challenge proof succeeds.
+	 *
 	 * @param string $site_url Site URL.
 	 * @return array<string, mixed>|WP_Error
 	 */
 	private static function verify_remote_app_config( $site_url ) {
 		$url      = untrailingslashit( $site_url ) . '/wp-json/hwbl/v1/app-config';
-		$response = wp_remote_get(
-			$url,
-			array(
-				'timeout'             => 12,
-				'redirection'         => 2,
-				'limit_response_size' => 65536,
-				'headers'             => array( 'Accept' => 'application/json' ),
-			)
-		);
-
+		$response = self::safe_remote_get( $url );
 		if ( is_wp_error( $response ) ) {
-			return new WP_Error(
-				'hwbl_verify_failed',
-				__( 'Could not reach the church site app-config endpoint.', 'hidden-word-bible-lessons' ),
-				array( 'status' => 400 )
-			);
+			return $response;
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
 		if ( 200 !== $code || ! is_array( $body ) || empty( $body['siteUrl'] ) ) {
-			return new WP_Error(
-				'hwbl_verify_failed',
-				__( 'Church site did not return a valid Hidden Word app-config.', 'hidden-word-bible-lessons' ),
-				array( 'status' => 400 )
-			);
+			return self::verify_failed_error();
 		}
 
 		$remote = untrailingslashit( esc_url_raw( (string) $body['siteUrl'] ) );
 		if ( strtolower( $remote ) !== strtolower( untrailingslashit( $site_url ) ) ) {
-			return new WP_Error(
-				'hwbl_verify_mismatch',
-				__( 'Remote app-config siteUrl does not match the registration URL.', 'hidden-word-bible-lessons' ),
-				array( 'status' => 400 )
-			);
+			return self::verify_failed_error();
 		}
 
 		return $body;
@@ -988,14 +1340,16 @@ class HWBL_Church_Network {
 		$zip   = isset( $_POST['hwbl_church_zip'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['hwbl_church_zip'] ) ) : '';
 		$token = isset( $_POST['hwbl_hub_token'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['hwbl_hub_token'] ) ) : '';
 
-		$config = class_exists( 'HWBL_App_Config' ) ? HWBL_App_Config::get_config() : array();
-		$body   = array(
-			'name'    => isset( $config['name'] ) ? $config['name'] : get_bloginfo( 'name' ),
-			'siteUrl' => isset( $config['siteUrl'] ) ? $config['siteUrl'] : untrailingslashit( home_url() ),
-			'logoUrl' => isset( $config['logoUrl'] ) ? $config['logoUrl'] : '',
-			'city'    => $city,
-			'state'   => $state,
-			'zip'     => $zip,
+		$config    = class_exists( 'HWBL_App_Config' ) ? HWBL_App_Config::get_config() : array();
+		$challenge = self::mint_registration_challenge();
+		$body      = array(
+			'name'      => isset( $config['name'] ) ? $config['name'] : get_bloginfo( 'name' ),
+			'siteUrl'   => isset( $config['siteUrl'] ) ? $config['siteUrl'] : untrailingslashit( home_url() ),
+			'logoUrl'   => isset( $config['logoUrl'] ) ? $config['logoUrl'] : '',
+			'city'      => $city,
+			'state'     => $state,
+			'zip'       => $zip,
+			'challenge' => $challenge,
 		);
 		if ( $token ) {
 			$body['token'] = $token;
@@ -1094,11 +1448,24 @@ class HWBL_Church_Network {
 		$lat    = (string) get_post_meta( $post->ID, self::META_LAT, true );
 		$lng    = (string) get_post_meta( $post->ID, self::META_LNG, true );
 		$logo   = (string) get_post_meta( $post->ID, self::META_LOGO, true );
-		$status = (string) get_post_meta( $post->ID, self::META_STATUS, true );
+		$status  = (string) get_post_meta( $post->ID, self::META_STATUS, true );
+		$pending = get_post_meta( $post->ID, self::META_PENDING_UPDATE, true );
 		if ( ! $status ) {
 			$status = 'pending';
 		}
 		?>
+		<?php if ( is_array( $pending ) && ! empty( $pending['name'] ) ) : ?>
+			<div class="notice notice-warning inline"><p>
+				<?php esc_html_e( 'A church re-connected and requested listing changes. The live directory still shows the current values until you apply the pending update.', 'hidden-word-bible-lessons' ); ?>
+			</p>
+			<ul>
+				<li><?php echo esc_html( sprintf( /* translators: %s: proposed church name */ __( 'Name: %s', 'hidden-word-bible-lessons' ), (string) $pending['name'] ) ); ?></li>
+				<li><?php echo esc_html( sprintf( /* translators: 1: city, 2: state, 3: zip */ __( 'Location: %1$s, %2$s %3$s', 'hidden-word-bible-lessons' ), (string) ( $pending['city'] ?? '' ), (string) ( $pending['state'] ?? '' ), (string) ( $pending['zip'] ?? '' ) ) ); ?></li>
+				<li><?php echo esc_html( sprintf( /* translators: %s: logo URL */ __( 'Logo: %s', 'hidden-word-bible-lessons' ), (string) ( $pending['logoUrl'] ?? '' ) ) ); ?></li>
+			</ul>
+			<p><label><input type="checkbox" name="hwbl_church_apply_pending" value="1" /> <?php esc_html_e( 'Apply pending update', 'hidden-word-bible-lessons' ); ?></label></p>
+			</div>
+		<?php endif; ?>
 		<p><label><?php esc_html_e( 'Site URL', 'hidden-word-bible-lessons' ); ?><br />
 			<input type="url" class="widefat" name="hwbl_church_site_url" value="<?php echo esc_attr( $site ); ?>" /></label></p>
 		<p><label><?php esc_html_e( 'City', 'hidden-word-bible-lessons' ); ?><br />
@@ -1153,6 +1520,24 @@ class HWBL_Church_Network {
 			delete_post_meta( $post_id, self::META_LNG );
 		}
 		update_post_meta( $post_id, self::META_LOGO, esc_url_raw( wp_unslash( (string) ( $_POST['hwbl_church_logo'] ?? '' ) ) ) );
+		if ( ! empty( $_POST['hwbl_church_apply_pending'] ) ) {
+			$pending = get_post_meta( $post_id, self::META_PENDING_UPDATE, true );
+			if ( is_array( $pending ) ) {
+				if ( ! empty( $pending['name'] ) ) {
+					wp_update_post(
+						array(
+							'ID'         => $post_id,
+							'post_title' => sanitize_text_field( (string) $pending['name'] ),
+						)
+					);
+				}
+				update_post_meta( $post_id, self::META_CITY, sanitize_text_field( (string) ( $pending['city'] ?? '' ) ) );
+				update_post_meta( $post_id, self::META_STATE, sanitize_text_field( (string) ( $pending['state'] ?? '' ) ) );
+				update_post_meta( $post_id, self::META_ZIP, sanitize_text_field( (string) ( $pending['zip'] ?? '' ) ) );
+				update_post_meta( $post_id, self::META_LOGO, esc_url_raw( (string) ( $pending['logoUrl'] ?? '' ) ) );
+				delete_post_meta( $post_id, self::META_PENDING_UPDATE );
+			}
+		}
 		$status = sanitize_key( (string) ( $_POST['hwbl_church_status'] ?? 'pending' ) );
 		if ( ! in_array( $status, array( 'pending', 'active' ), true ) ) {
 			$status = 'pending';

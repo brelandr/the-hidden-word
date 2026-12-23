@@ -199,3 +199,30 @@ Reported on **Hidden Word Bible Lessons 2.5.2** (`GET /hwbl/v1/plans/{id}/journa
 3. Fleet grep: no other plugin should combine **bulk member pastoral/journal text** with **`edit_posts`** in the permission path (`LTWD-JOURNAL-LEADER-CAP` in `audit-plugin-security.sh`).
 
 **Fleet note (Dec 2025 audit):** only HWBL ships `journal/shared` + `share_with_leader` in this fleet; Koinonia and others were scanned for the same `edit_posts`-before-leader-cap pattern on inbox-style routes—no additional matches besides HWBL `can_view_shared()`.
+
+## 21. wp-admin user search AJAX — `edit_posts` is not `list_users` (Koinonia Link `kc_search_volunteers` / `kc_search_users`, kta1kri Dec 2025)
+
+Reported on **Koinonia Link 1.1.13** (wordpress.org). Unrelated to REST/roster/nopriv kiosk findings. Same **class of bug** as §14 and §20: treating **`edit_posts`** as staff-only access that may expose data WordPress reserves for user managers.
+
+**Failure pattern:**
+
+- Custom **`wp_ajax_*`** handlers run `get_users()` / `WP_User_Query` with substring search on `user_email` (and login/display name), then JSON-return `display_name` plus **`user_email`** (often as `Name (email@…)` for Select2).
+- **`permission_callback` / handler gate** is only `current_user_can( 'edit_posts' )` (after a valid admin-ajax nonce).
+- The editor screen that prints the nonce is reachable when a CPT uses **`capability_type => 'post'`** (e.g. `kc_class`, `kc_group`): **Contributors** can open `post-new.php?post_type=kc_class` and harvest the nonce, then enumerate the whole user table with short search terms.
+- **Subscribers** cannot open that editor → no nonce → **403** (not anonymous world-readable).
+- A nonce proves CSRF protection for the logged-in user; it is **not** authorization to read every site user’s email (contrast: `kc_search_groups` correctly uses **`edit_users`** in `class-kc-crm.php`).
+
+**Required fix:**
+
+- Gate user-directory AJAX on **`list_users`** or **`edit_users`** (or a dedicated plugin cap that maps to user management), not `edit_posts`.
+- Return **user id + display_name** (or login) for pickers; do **not** include **`user_email`** in labels or JSON unless the caller already has user-list capability and the UI truly needs it.
+- Guest/member picker branch: same cap bar; do not leak private guest titles beyond what the role may already see in wp-admin lists (see §18).
+- **Premium:** mirror the fix in `koinonia-link-premium/includes/class-kc-volunteer-scheduler.php` (`ajax_search_users` duplicates the same `edit_posts` + `user_email` pattern). `ajax_search_users_for_roster` / `ajax_get_users` that require `manage_options` are a different boundary (still prefer not shipping bulk emails to non–user-manager roles).
+
+**Before release (user/volunteer search AJAX):**
+
+1. `rg "wp_ajax.*search_(users|volunteers)|kc_search_users|kc_search_volunteers"` in the plugin and Premium copy.
+2. Lab: **Contributor** with no `list_users`/`edit_users` must get **403** or empty results on `admin-ajax.php`; response must not contain other users’ emails.
+3. Fleet grep: no other plugin should combine **`get_users` / `WP_User_Query`** returning **`user_email`** with **`edit_posts`** only (`LTWD-USER-SEARCH-EDIT-POSTS` in `audit-plugin-security.sh`).
+
+**Fleet note (Dec 2025 grep):** aside from Koinonia Link (+ Premium volunteer scheduler), no Land Tech plugin matched `wp_ajax` + `get_users` + `edit_posts` + `user_email` in one shipping file.

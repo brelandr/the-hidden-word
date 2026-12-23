@@ -12,6 +12,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// This partial is include()'d from HWBL_Shortcodes::render_plans_markup(), so every
+// variable below lives in that method's local scope, not the real global
+// scope — safe to leave unprefixed for template readability.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+
 $topic_slugs = array();
 foreach ( (array) $plans as $plan_row ) {
 	$slug = sanitize_key( (string) ( $plan_row['topic'] ?? '' ) );

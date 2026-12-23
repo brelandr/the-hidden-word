@@ -532,29 +532,51 @@ class HWBL_Plan_Journal {
 
 		global $wpdb;
 		$table = self::table_name();
-		$where = 'plan_id = %d AND share_with_leader = 1';
-		$args  = array( $plan_id );
-		if ( $day_num > 0 ) {
-			$where .= ' AND day_num = %d';
-			$args[] = $day_num;
-		}
 		if ( is_array( $scope_ids ) ) {
-			$placeholders = implode( ',', array_fill( 0, count( $scope_ids ), '%d' ) );
-			$where       .= " AND user_id IN ({$placeholders})";
-			$args         = array_merge( $args, $scope_ids );
+			$scope_ids = array_map( 'intval', $scope_ids );
 		}
-		$order  = $day_num > 0 ? 'updated_at DESC' : 'day_num ASC, updated_at DESC';
-		$args[] = $per_page;
-		$args[] = $offset;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT * FROM {$table} WHERE {$where} ORDER BY {$order} LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				$args
-			),
-			ARRAY_A
-		);
+		if ( $day_num > 0 && is_array( $scope_ids ) ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT * FROM %i WHERE plan_id = %d AND share_with_leader = 1 AND day_num = %d AND user_id IN (' . implode( ',', array_fill( 0, count( $scope_ids ), '%d' ) ) . ') ORDER BY updated_at DESC LIMIT %d OFFSET %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+					array_merge( array( $table, $plan_id, $day_num ), $scope_ids, array( $per_page, $offset ) )
+				),
+				ARRAY_A
+			);
+		} elseif ( $day_num > 0 ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT * FROM %i WHERE plan_id = %d AND share_with_leader = 1 AND day_num = %d ORDER BY updated_at DESC LIMIT %d OFFSET %d',
+					$table,
+					$plan_id,
+					$day_num,
+					$per_page,
+					$offset
+				),
+				ARRAY_A
+			);
+		} elseif ( is_array( $scope_ids ) ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT * FROM %i WHERE plan_id = %d AND share_with_leader = 1 AND user_id IN (' . implode( ',', array_fill( 0, count( $scope_ids ), '%d' ) ) . ') ORDER BY day_num ASC, updated_at DESC LIMIT %d OFFSET %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+					array_merge( array( $table, $plan_id ), $scope_ids, array( $per_page, $offset ) )
+				),
+				ARRAY_A
+			);
+		} else {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT * FROM %i WHERE plan_id = %d AND share_with_leader = 1 ORDER BY day_num ASC, updated_at DESC LIMIT %d OFFSET %d',
+					$table,
+					$plan_id,
+					$per_page,
+					$offset
+				),
+				ARRAY_A
+			);
+		}
 		$out = array();
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 			$out[] = self::format_entry( $row );

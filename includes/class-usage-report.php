@@ -973,8 +973,8 @@ class HWBL_Usage_Report {
 			return $empty;
 		}
 
-		$stats = $wpdb->get_row( "SELECT COUNT(DISTINCT user_id) AS users, COUNT(*) AS rows, MAX(updated_at) AS last_activity FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$ids   = $wpdb->get_col( "SELECT DISTINCT user_id FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$stats = $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT(DISTINCT user_id) AS users, COUNT(*) AS rows, MAX(updated_at) AS last_activity FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$ids   = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT user_id FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$ids   = is_array( $ids ) ? array_map( 'intval', $ids ) : array();
 
 		return array(

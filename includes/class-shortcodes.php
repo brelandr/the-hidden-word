@@ -290,6 +290,7 @@ class HWBL_Shortcodes {
 				$plans[] = $data;
 			}
 		}
+		usort( $plans, array( 'HWBL_CPT_Plan', 'compare_list_order' ) );
 		ob_start();
 		include HWBL_PLUGIN_DIR . 'public/partials/plan-list.php';
 		return (string) ob_get_clean();

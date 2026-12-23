@@ -4,6 +4,12 @@ The current release stays in readme.txt. This file keeps older changelog and upg
 
 == Changelog ==
 
+= 2.5.6 =
+* Security: Hub church registration now requires a one-time challenge from the church site, keeps listing updates pending for hub review, and refuses private or redirected verification fetches. Please update.
+
+= 2.5.5 =
+* Security: The leader journal inbox is closed to Contributors and Authors. Editors and assigned leaders can open it; a leader sees only members of the cohorts they lead. Please update.
+
 = 2.5.4 =
 * Security: Thank you to kta1kri for reporting that Contributors and Authors could open the reading-plan leader inbox and read every member journal reflection shared with a leader. That inbox is now limited to people who can edit others' posts, or to a leader of a cohort, and a leader sees only members of the cohorts they lead. Please update.
 

@@ -18,6 +18,10 @@ class HWBL_Church_Network_Test extends TestCase {
 	protected function setUp(): void {
 		HWBL_Test_Options::$options = array();
 		$GLOBALS['hwbl_test_home']  = 'https://thehiddenword.org';
+		$GLOBALS['hwbl_test_resolved_ips'] = array(
+			'grace.example' => array( '8.8.8.8' ),
+			'lvh.me'        => array( '127.0.0.1' ),
+		);
 		$_SERVER['REMOTE_ADDR']     = '203.0.113.10';
 	}
 
@@ -26,7 +30,7 @@ class HWBL_Church_Network_Test extends TestCase {
 	 */
 	protected function tearDown(): void {
 		HWBL_Test_Options::$options = array();
-		unset( $_SERVER['REMOTE_ADDR'] );
+		unset( $_SERVER['REMOTE_ADDR'], $GLOBALS['hwbl_test_resolved_ips'] );
 	}
 
 	/**
@@ -145,6 +149,54 @@ class HWBL_Church_Network_Test extends TestCase {
 
 		$ok = HWBL_Church_Network::assert_public_https_host( 'https://grace.example' );
 		$this->assertTrue( $ok );
+	}
+
+	/**
+	 * Decimal, hex, IPv6 loopback, and DNS names that resolve privately are rejected.
+	 */
+	public function test_assert_public_https_host_rejects_ssrf_bypasses() {
+		foreach ( array( 'https://2130706433', 'https://0x7f.0.0.1', 'https://[::1]', 'https://lvh.me', 'https://grace.example:8443' ) as $url ) {
+			$result = HWBL_Church_Network::assert_public_https_host( $url );
+			$this->assertInstanceOf( WP_Error::class, $result, $url );
+			$this->assertSame( 'hwbl_private_host', $result->get_error_code(), $url );
+		}
+	}
+
+	/**
+	 * Proof endpoint accepts only the minted challenge.
+	 */
+	public function test_registration_proof_requires_minted_challenge() {
+		$GLOBALS['hwbl_test_home'] = 'https://grace.example';
+		$challenge                 = HWBL_Church_Network::mint_registration_challenge();
+
+		$bad = HWBL_Church_Network::rest_prove_registration( new WP_REST_Request( array( 'challenge' => str_repeat( 'a', 32 ) ) ) );
+		$this->assertInstanceOf( WP_Error::class, $bad );
+		$this->assertSame( 403, $bad->get_error_data()['status'] );
+
+		$ok = HWBL_Church_Network::rest_prove_registration( new WP_REST_Request( array( 'challenge' => $challenge ) ) );
+		$this->assertInstanceOf( WP_REST_Response::class, $ok );
+		$this->assertTrue( $ok->data['ok'] );
+		$this->assertSame( 'https://grace.example', $ok->data['siteUrl'] );
+
+		$replay = HWBL_Church_Network::rest_prove_registration( new WP_REST_Request( array( 'challenge' => $challenge ) ) );
+		$this->assertInstanceOf( WP_Error::class, $replay );
+	}
+
+	/**
+	 * Hub registration without a challenge is rejected before any remote fetch.
+	 */
+	public function test_register_requires_challenge() {
+		$GLOBALS['hwbl_test_home'] = 'https://thehiddenword.org';
+		$request                   = new WP_REST_Request(
+			array(),
+			array(
+				'siteUrl' => 'https://grace.example',
+				'name'    => 'DEFACED',
+			)
+		);
+		$result = HWBL_Church_Network::rest_register_church( $request );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'hwbl_verify_failed', $result->get_error_code() );
 	}
 
 	/**

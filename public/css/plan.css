@@ -459,3 +459,30 @@
 	border-left: 3px solid rgba(26, 82, 118, 0.5);
 	font-size: 0.95rem;
 }
+
+.hwbl-plan__next-week {
+	margin: 1.5rem 0 0.5rem;
+	padding: 1rem 1.1rem;
+	border: 1px solid rgba(26, 82, 118, 0.28);
+	background: rgba(26, 82, 118, 0.05);
+}
+
+.hwbl-plan__next-week-title {
+	margin: 0 0 0.4rem;
+	font-size: 1.1rem;
+}
+
+.hwbl-plan__next-week-copy,
+.hwbl-plan__next-week-hint {
+	margin: 0 0 0.75rem;
+}
+
+.hwbl-plan__next-week-action {
+	margin: 0;
+}
+
+.hwbl-plan__next-week-hint {
+	margin: 0.65rem 0 0;
+	font-size: 0.9rem;
+	opacity: 0.85;
+}

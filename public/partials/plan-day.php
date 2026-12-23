@@ -15,6 +15,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// This partial is include()'d from HWBL_Shortcodes::render_plan(), so every
+// variable below lives in that method's local scope, not the real global
+// scope — safe to leave unprefixed for template readability.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+
 $plan_id     = (int) $plan['id'];
 $preview     = ! empty( $preview );
 $current_day = ( $progress && ! empty( $progress['current_day'] ) ) ? (int) $progress['current_day'] : 0;
@@ -31,6 +36,8 @@ $plan_shape   = HWBL_CPT_Plan::resolve_shape( $plan['shape'] ?? '' );
 if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 	$tradition = (string) thw_premium_get_user_tradition_preset( get_current_user_id() );
 }
+$next_plan = HWBL_CPT_Plan::get_next_series_plan( $plan_id );
+$show_next_after_day = $next_plan && $viewing_day > 0 && $viewing_day === $plan_length;
 ?>
 <div
 	class="hwbl-plan"
@@ -242,6 +249,10 @@ if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 					</p>
 				</div>
 			<?php endif; ?>
+
+			<?php if ( $show_next_after_day ) : ?>
+				<?php include HWBL_PLUGIN_DIR . 'public/partials/plan-next-week.php'; ?>
+			<?php endif; ?>
 		</section>
 	<?php endif; ?>
 
@@ -288,5 +299,9 @@ if ( function_exists( 'thw_premium_get_user_tradition_preset' ) ) {
 				<?php endforeach; ?>
 			</ul>
 		</details>
+	<?php endif; ?>
+
+	<?php if ( $next_plan && empty( $show_next_after_day ) ) : ?>
+		<?php include HWBL_PLUGIN_DIR . 'public/partials/plan-next-week.php'; ?>
 	<?php endif; ?>
 </div>
