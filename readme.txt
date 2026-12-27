@@ -4,7 +4,7 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.5.7
+Stable tag: 2.5.8
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -139,13 +139,12 @@ Thank you, kta1kri, for coordinated reports that led to these fixes: Sign in wit
 
 == Changelog ==
 
-= 2.5.7 =
-* Security: Hub church registration now requires a one-time challenge from the church site, keeps listing updates pending for hub review, and refuses private or redirected verification fetches. Please update.
-* Reading plans: The Next Chapter is a five-week companion to Divorce Recovery, and each series week ends with a button for the next week.
+= 2.5.8 =
+* Security: Cohort leadership, Shared Study Notes, roster views, and hub church listings are limited to the right staff. App connect, Google and Apple sign-in, and account restore are bound to the church and a one-time nonce. Draft lessons stay unpublished. AI tools have usage limits. Verse of the Day refresh is administrator-only. Please update.
 
 Older releases are listed in changelog.txt.
 
 == Upgrade Notice ==
 
-= 2.5.7 =
+= 2.5.8 =
 Security update. Please update.

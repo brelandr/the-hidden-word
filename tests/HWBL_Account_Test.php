@@ -59,4 +59,14 @@ class HWBL_Account_Test extends TestCase {
 		$result = HWBL_Account::block_pending_deletion_login( $user, 'x' );
 		$this->assertInstanceOf( WP_Error::class, $result );
 	}
+
+	/**
+	 * Application Password authentication also rejects pending deletion.
+	 */
+	public function test_block_pending_deletion_authenticate() {
+		update_user_meta( 7, HWBL_Account::META_STATUS, HWBL_Account::STATUS_PENDING );
+		$user   = new WP_User( 7 );
+		$result = HWBL_Account::block_pending_deletion_authenticate( $user );
+		$this->assertInstanceOf( WP_Error::class, $result );
+	}
 }

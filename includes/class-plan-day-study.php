@@ -277,6 +277,9 @@ class HWBL_Plan_Day_Study {
 	public static function rest_get( $request ) {
 		$plan_id = (int) $request['id'];
 		$day_num = (int) $request['day'];
+		if ( class_exists( 'HWBL_Content_Access' ) && ! HWBL_Content_Access::can_read_plan( $plan_id ) ) {
+			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
 		$plan    = HWBL_CPT_Plan::get_plan_data( $plan_id );
 		$day     = HWBL_CPT_Plan::get_day( $plan_id, $day_num );
 		if ( ! $plan || ! $day ) {
@@ -299,6 +302,9 @@ class HWBL_Plan_Day_Study {
 	public static function rest_generate( $request ) {
 		$plan_id = (int) $request['id'];
 		$day_num = (int) $request['day'];
+		if ( class_exists( 'HWBL_Content_Access' ) && ! HWBL_Content_Access::can_read_plan( $plan_id ) ) {
+			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
 		$plan    = HWBL_CPT_Plan::get_plan_data( $plan_id );
 		$day     = HWBL_CPT_Plan::get_day( $plan_id, $day_num );
 		if ( ! $plan || ! $day ) {
@@ -327,6 +333,12 @@ class HWBL_Plan_Day_Study {
 		}
 		if ( ! self::check_rate_limit( get_current_user_id() ) ) {
 			return new WP_Error( 'thw_ai_rate_limit', __( 'Hourly AI study limit reached.', 'hidden-word-bible-lessons' ), array( 'status' => 429 ) );
+		}
+		if ( class_exists( 'HWBL_AI_Quota' ) ) {
+			$quota = HWBL_AI_Quota::consume( 'plan_day_study' );
+			if ( is_wp_error( $quota ) ) {
+				return $quota;
+			}
 		}
 
 		// Doctrine gates follow the verse, not the devotional. A grief day

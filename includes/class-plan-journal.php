@@ -298,7 +298,7 @@ class HWBL_Plan_Journal {
 		$ids = get_posts(
 			array(
 				'post_type'              => 'thw_cohort',
-				'post_status'            => array( 'publish', 'private', 'draft' ),
+				'post_status'            => array( 'publish', 'private' ),
 				'posts_per_page'         => 200,
 				'fields'                 => 'ids',
 				'meta_key'               => '_thw_leader_user_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Leader inbox scoped to assigned cohorts.
@@ -484,6 +484,9 @@ class HWBL_Plan_Journal {
 	public static function rest_list( $request ) {
 		$plan_id = (int) $request['id'];
 		$day_num = (int) $request['day'];
+		if ( class_exists( 'HWBL_Content_Access' ) && ! HWBL_Content_Access::can_read_plan( $plan_id ) ) {
+			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
 		if ( ! HWBL_CPT_Plan::get_day( $plan_id, $day_num ) ) {
 			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
 		}
@@ -594,6 +597,9 @@ class HWBL_Plan_Journal {
 		$plan_id = (int) $request['id'];
 		$day_num = (int) $request['day'];
 		$entry   = trim( (string) $request->get_param( 'entry' ) );
+		if ( class_exists( 'HWBL_Content_Access' ) && ! HWBL_Content_Access::can_read_plan( $plan_id ) ) {
+			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
 		if ( ! HWBL_CPT_Plan::get_day( $plan_id, $day_num ) ) {
 			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
 		}

@@ -960,6 +960,18 @@ class THW_Premium_Explain_Packs {
 
 		$extract_dir = trailingslashit( (string) $job['work_dir'] ) . 'extracted';
 		wp_mkdir_p( $extract_dir );
+		$safe = self::zip_entries_are_safe( $zip );
+		if ( is_wp_error( $safe ) ) {
+			$zip->close();
+			$job['status'] = 'error';
+			$job['error']  = 'zip_unsafe';
+			update_option( self::IMPORT_OPTION, $job, false );
+			return array(
+				'ok'       => false,
+				'continue' => false,
+				'job'      => self::import_status(),
+			);
+		}
 		$zip->extractTo( $extract_dir );
 		$zip->close();
 
@@ -1195,6 +1207,55 @@ class THW_Premium_Explain_Packs {
 		if ( ! wp_next_scheduled( self::IMPORT_CRON ) ) {
 			wp_schedule_single_event( time() + 1, self::IMPORT_CRON );
 		}
+	}
+
+	/**
+	 * Reject zip-slip, absolute paths, symlinks, and oversized entries.
+	 *
+	 * @param ZipArchive $zip Open archive.
+	 * @return true|WP_Error
+	 */
+	private static function zip_entries_are_safe( $zip ) {
+		$max_entries = 20;
+		$max_bytes   = 80 * 1024 * 1024;
+		$total       = 0;
+		$count       = (int) $zip->numFiles;
+		if ( $count < 1 || $count > $max_entries ) {
+			return new WP_Error( 'hwbl_zip_unsafe', 'zip_entry_count' );
+		}
+		for ( $i = 0; $i < $count; $i++ ) {
+			$stat = $zip->statIndex( $i );
+			if ( ! is_array( $stat ) ) {
+				return new WP_Error( 'hwbl_zip_unsafe', 'zip_stat' );
+			}
+			$name = isset( $stat['name'] ) ? (string) $stat['name'] : '';
+			if ( '' === $name || false !== strpos( $name, "\0" ) ) {
+				return new WP_Error( 'hwbl_zip_unsafe', 'zip_name' );
+			}
+			$normalized = str_replace( '\\', '/', $name );
+			if ( '/' === $normalized[0] || preg_match( '#^[A-Za-z]:/#', $normalized ) ) {
+				return new WP_Error( 'hwbl_zip_unsafe', 'zip_absolute' );
+			}
+			if ( false !== strpos( $normalized, '../' ) || '..' === $normalized || preg_match( '#(^|/)\.\.(/|$)#', $normalized ) ) {
+				return new WP_Error( 'hwbl_zip_unsafe', 'zip_slip' );
+			}
+			if ( method_exists( $zip, 'getExternalAttributesIndex' ) ) {
+				$opsys = 0;
+				$attr  = 0;
+				if ( $zip->getExternalAttributesIndex( $i, $opsys, $attr ) ) {
+					// Unix symlink: mode bits 0120000.
+					if ( 3 === (int) $opsys && 0xA000 === ( ( $attr >> 16 ) & 0xF000 ) ) {
+						return new WP_Error( 'hwbl_zip_unsafe', 'zip_symlink' );
+					}
+				}
+			}
+			$size   = isset( $stat['size'] ) ? (int) $stat['size'] : 0;
+			$total += max( 0, $size );
+			if ( $total > $max_bytes ) {
+				return new WP_Error( 'hwbl_zip_unsafe', 'zip_size' );
+			}
+		}
+		return true;
 	}
 
 	/**

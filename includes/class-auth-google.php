@@ -55,12 +55,24 @@ class HWBL_Auth_Google {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( __CLASS__, 'rest_google_sign_in' ),
+				// Public because the companion has no WP cookie yet. Hub sites
+				// verify the Google token; other churches accept only a hub assertion.
 				'permission_callback' => '__return_true',
 				'args'                => array(
 					'identityToken' => array(
-						'required'          => true,
+						'required'          => false,
 						'type'              => 'string',
 						'sanitize_callback' => array( __CLASS__, 'sanitize_jwt' ),
+					),
+					'assertion'     => array(
+						'required'          => false,
+						'type'              => 'string',
+						'sanitize_callback' => array( __CLASS__, 'sanitize_jwt' ),
+					),
+					'nonce'         => array(
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
 					),
 					'email'         => array(
 						'required'          => false,
@@ -102,27 +114,60 @@ class HWBL_Auth_Google {
 			);
 		}
 
-		$token = self::sanitize_jwt( $request->get_param( 'identityToken' ) );
-		if ( '' === $token ) {
+		$nonce = class_exists( 'HWBL_Auth_Nonce' ) ? HWBL_Auth_Nonce::sanitize( (string) $request->get_param( 'nonce' ) ) : '';
+		if ( '' === $nonce ) {
 			return new WP_Error(
-				'hwbl_google_token_missing',
-				__( 'Google identity token is required.', 'hidden-word-bible-lessons' ),
-				array( 'status' => 400 )
+				'hwbl_google_nonce',
+				__( 'This Google sign-in is missing a valid church nonce. Start sign-in again from the app.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 401 )
 			);
 		}
 
-		$allowed = self::allowed_audiences();
-		if ( array() === $allowed ) {
-			return new WP_Error(
-				'hwbl_google_not_configured',
-				__( 'Sign in with Google is not configured on this site.', 'hidden-word-bible-lessons' ),
-				array( 'status' => 503 )
-			);
+		$is_hub = class_exists( 'HWBL_Church_Network' ) && HWBL_Church_Network::is_hub();
+		if ( $is_hub ) {
+			$token = self::sanitize_jwt( $request->get_param( 'identityToken' ) );
+			if ( '' === $token ) {
+				return new WP_Error(
+					'hwbl_google_token_missing',
+					__( 'Google identity token is required.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 400 )
+				);
+			}
+
+			$allowed = self::allowed_audiences();
+			if ( array() === $allowed ) {
+				return new WP_Error(
+					'hwbl_google_not_configured',
+					__( 'Sign in with Google is not configured on this site.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 503 )
+				);
+			}
+
+			$claims = self::verify_identity_token( $token, $allowed );
+			if ( is_wp_error( $claims ) ) {
+				return $claims;
+			}
+		} else {
+			$assertion = self::sanitize_jwt( $request->get_param( 'assertion' ) );
+			if ( '' === $assertion || ! class_exists( 'HWBL_Auth_Google_Broker' ) ) {
+				return new WP_Error(
+					'hwbl_google_assertion_missing',
+					__( 'This church accepts Google sign-in only through the Hidden Word hub.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 401 )
+				);
+			}
+			$claims = HWBL_Auth_Google_Broker::verify_assertion( $assertion, $nonce );
+			if ( is_wp_error( $claims ) ) {
+				return $claims;
+			}
 		}
 
-		$claims = self::verify_identity_token( $token, $allowed );
-		if ( is_wp_error( $claims ) ) {
-			return $claims;
+		if ( ! HWBL_Auth_Nonce::consume( $nonce ) ) {
+			return new WP_Error(
+				'hwbl_google_nonce',
+				__( 'This Google sign-in is missing a valid church nonce. Start sign-in again from the app.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 401 )
+			);
 		}
 
 		$sub = isset( $claims['sub'] ) ? sanitize_text_field( (string) $claims['sub'] ) : '';
@@ -540,7 +585,7 @@ class HWBL_Auth_Google {
 	 * @param string $data Encoded.
 	 * @return string
 	 */
-	private static function b64url_decode( $data ) {
+	public static function b64url_decode( $data ) {
 		$b64 = strtr( (string) $data, '-_', '+/' );
 		$pad = strlen( $b64 ) % 4;
 		if ( $pad ) {

@@ -94,6 +94,9 @@ class THW_Premium_AI_Study_Finder {
 		}
 
 		$keywords = isset( $params['keywords'] ) ? sanitize_text_field( (string) $params['keywords'] ) : '';
+		if ( class_exists( 'HWBL_AI_Quota' ) ) {
+			$keywords = HWBL_AI_Quota::cap_input( $keywords );
+		}
 		$limit    = isset( $params['limit'] ) ? absint( $params['limit'] ) : 0;
 		$tradition = isset( $params['tradition'] ) ? sanitize_key( (string) $params['tradition'] ) : '';
 
@@ -150,6 +153,12 @@ class THW_Premium_AI_Study_Finder {
 			$guidance = self::retrieve_grounded_guidance( $keywords, $limit, $resolved );
 			$source   = 'embeddings';
 			if ( is_wp_error( $guidance ) || empty( $guidance['results'] ) ) {
+				if ( class_exists( 'HWBL_AI_Quota' ) ) {
+					$quota = HWBL_AI_Quota::consume( 'study_search' );
+					if ( is_wp_error( $quota ) ) {
+						return $quota;
+					}
+				}
 				$guidance = self::generate_topic_guidance( $keywords, $limit, $resolved );
 				$source   = 'ai';
 			}

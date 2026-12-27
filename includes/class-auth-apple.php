@@ -33,6 +33,8 @@ class HWBL_Auth_Apple {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( __CLASS__, 'rest_apple_sign_in' ),
+				// Public because the companion has no WP cookie yet. The Apple
+				// token must carry this church's nonce.
 				'permission_callback' => '__return_true',
 			)
 		);
@@ -57,6 +59,7 @@ class HWBL_Auth_Apple {
 		$params         = is_array( $params ) ? $params : $request->get_params();
 		$identity_token = isset( $params['identityToken'] ) ? (string) $params['identityToken'] : '';
 		$full_name      = isset( $params['fullName'] ) && is_array( $params['fullName'] ) ? $params['fullName'] : array();
+		$nonce          = class_exists( 'HWBL_Auth_Nonce' ) ? HWBL_Auth_Nonce::sanitize( isset( $params['nonce'] ) ? (string) $params['nonce'] : '' ) : '';
 
 		if ( '' === $identity_token ) {
 			return new WP_Error(
@@ -69,6 +72,16 @@ class HWBL_Auth_Apple {
 		$claims = self::verify_identity_token( $identity_token );
 		if ( is_wp_error( $claims ) ) {
 			return $claims;
+		}
+
+		$token_nonce = isset( $claims['nonce'] ) ? (string) $claims['nonce'] : '';
+		$expect      = class_exists( 'HWBL_Auth_Nonce' ) ? HWBL_Auth_Nonce::apple_nonce_hash( $nonce ) : '';
+		if ( '' === $nonce || '' === $token_nonce || ! hash_equals( $expect, $token_nonce ) || ! HWBL_Auth_Nonce::consume( $nonce ) ) {
+			return new WP_Error(
+				'hwbl_apple_nonce',
+				__( 'This Apple sign-in is missing a valid church nonce. Start sign-in again from the app.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 401 )
+			);
 		}
 
 		$sub = isset( $claims['sub'] ) ? sanitize_text_field( (string) $claims['sub'] ) : '';

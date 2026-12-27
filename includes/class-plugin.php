@@ -58,6 +58,12 @@ class HWBL_Plugin {
 		HWBL_App_Config::init();
 		HWBL_Church_Network::init();
 		HWBL_App_Connect::init();
+		if ( class_exists( 'HWBL_Auth_Nonce' ) ) {
+			HWBL_Auth_Nonce::init();
+		}
+		if ( class_exists( 'HWBL_Auth_Google_Broker' ) ) {
+			HWBL_Auth_Google_Broker::init();
+		}
 		if ( class_exists( 'HWBL_Auth_Apple' ) ) {
 			HWBL_Auth_Apple::init();
 		}

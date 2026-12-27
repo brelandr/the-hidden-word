@@ -17,8 +17,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class THW_Premium_Cohort {
 
-	const MEMBER_META = 'thw_cohort_id';
-	const LEADER_ROLE   = 'thw_group_leader';
+	const MEMBER_META     = 'thw_cohort_id';
+	const LEADER_ROLE     = 'thw_group_leader';
+	const MANAGE_CAP      = 'manage_thw_cohorts';
+	const LEADER_VIEW_CAP = 'edit_thw_cohorts';
 
 	/**
 	 * Initialize hooks.
@@ -45,13 +47,49 @@ class THW_Premium_Cohort {
 					'singular_name' => __( 'Cohort', 'hidden-word-bible-lessons' ),
 					'add_new_item'  => __( 'Add Cohort', 'hidden-word-bible-lessons' ),
 				),
-				'public'       => false,
-				'show_ui'      => true,
-				'show_in_menu' => 'edit.php?post_type=hwbl_lesson',
-				'supports'     => array( 'title' ),
-				'capability_type' => 'post',
+				'public'          => false,
+				'show_ui'         => true,
+				'show_in_menu'    => 'edit.php?post_type=hwbl_lesson',
+				'supports'        => array( 'title' ),
+				'capability_type' => array( 'thw_cohort', 'thw_cohorts' ),
+				'map_meta_cap'    => true,
+				'capabilities'    => self::post_type_capabilities(),
 			)
 		);
+	}
+
+	/**
+	 * Primitive caps for the cohort CPT. Contributors and Authors must not
+	 * create cohorts or assign themselves as leaders.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function post_type_capabilities() {
+		return array(
+			'edit_post'              => self::MANAGE_CAP,
+			'read_post'              => self::MANAGE_CAP,
+			'delete_post'            => self::MANAGE_CAP,
+			'edit_posts'             => self::MANAGE_CAP,
+			'edit_others_posts'      => self::MANAGE_CAP,
+			'publish_posts'          => self::MANAGE_CAP,
+			'read_private_posts'     => self::MANAGE_CAP,
+			'delete_posts'           => self::MANAGE_CAP,
+			'delete_private_posts'   => self::MANAGE_CAP,
+			'delete_published_posts' => self::MANAGE_CAP,
+			'delete_others_posts'    => self::MANAGE_CAP,
+			'edit_private_posts'     => self::MANAGE_CAP,
+			'edit_published_posts'   => self::MANAGE_CAP,
+			'create_posts'           => self::MANAGE_CAP,
+		);
+	}
+
+	/**
+	 * Whether the current user may create cohorts and assign leaders.
+	 *
+	 * @return bool
+	 */
+	public static function can_manage_cohorts() {
+		return current_user_can( self::MANAGE_CAP ) || current_user_can( 'edit_others_posts' );
 	}
 
 	/**
@@ -73,15 +111,22 @@ class THW_Premium_Cohort {
 	}
 
 	/**
-	 * Register leader capability for cohort rosters.
+	 * Register staff manage caps and the Group Leader roster cap.
 	 */
 	public static function register_capabilities() {
-		$roles = array( 'administrator', 'editor', self::LEADER_ROLE );
-		foreach ( $roles as $role_name ) {
+		$staff_roles = array( 'administrator', 'editor' );
+		foreach ( $staff_roles as $role_name ) {
 			$role = get_role( $role_name );
 			if ( $role ) {
-				$role->add_cap( 'edit_thw_cohorts' );
+				$role->add_cap( self::MANAGE_CAP );
+				$role->add_cap( self::LEADER_VIEW_CAP );
 			}
+		}
+
+		$leader = get_role( self::LEADER_ROLE );
+		if ( $leader ) {
+			$leader->add_cap( self::LEADER_VIEW_CAP );
+			$leader->remove_cap( self::MANAGE_CAP );
 		}
 	}
 
@@ -162,7 +207,7 @@ class THW_Premium_Cohort {
 			wp_die( esc_html__( 'Security check failed.', 'hidden-word-bible-lessons' ) );
 		}
 
-		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		if ( ! self::can_manage_cohorts() || ! current_user_can( 'edit_post', $post_id ) ) {
 			wp_die( esc_html__( 'Unauthorized', 'hidden-word-bible-lessons' ) );
 		}
 
@@ -234,7 +279,12 @@ class THW_Premium_Cohort {
 	 * @return bool
 	 */
 	public static function can_view_roster( $cohort_id ) {
-		if ( current_user_can( 'edit_thw_cohorts' ) ) {
+		$cohort_id = (int) $cohort_id;
+		if ( $cohort_id < 1 ) {
+			return false;
+		}
+
+		if ( self::can_manage_cohorts() ) {
 			return true;
 		}
 

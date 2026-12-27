@@ -94,6 +94,8 @@ class HWBL_App_Connect {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( __CLASS__, 'rest_claim_auth_code' ),
+				// Public because the companion claims a one-time code with no WP cookie.
+				// The code is high-entropy, single-use, short-lived, and rate-limited.
 				'permission_callback' => '__return_true',
 			)
 		);
@@ -122,9 +124,44 @@ class HWBL_App_Connect {
 		}
 		// Expo Go / dev client: exp://192.168.x.x:8081/--/auth
 		if ( preg_match( '#^exps?://[A-Za-z0-9._~:-]+(?:/[A-Za-z0-9._~:-]+)*/--/auth/?$#', $url ) ) {
-			return rtrim( $url, '/' );
+			$clean = rtrim( $url, '/' );
+			return self::expo_return_host_allowed( $clean ) ? $clean : '';
 		}
 		return '';
+	}
+
+	/**
+	 * Expo return hosts must be loopback, private LAN, or an allowlisted dev host.
+	 *
+	 * @param string $url Sanitized Expo return URL.
+	 * @return bool
+	 */
+	public static function expo_return_host_allowed( $url ) {
+		$parts = wp_parse_url( (string) $url );
+		$host  = isset( $parts['host'] ) ? strtolower( (string) $parts['host'] ) : '';
+		if ( '' === $host ) {
+			return false;
+		}
+
+		$allowed = apply_filters( 'hwbl_app_connect_allowed_expo_hosts', array() );
+		$allowed = array_map( 'strtolower', array_map( 'strval', (array) $allowed ) );
+		if ( in_array( $host, $allowed, true ) ) {
+			return true;
+		}
+
+		if ( in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true ) ) {
+			return true;
+		}
+
+		if ( strlen( $host ) > 6 && '.local' === substr( $host, -6 ) ) {
+			return true;
+		}
+
+		if ( filter_var( $host, FILTER_VALIDATE_IP ) ) {
+			return false === filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+		}
+
+		return false;
 	}
 
 	/**
@@ -135,14 +172,44 @@ class HWBL_App_Connect {
 	 * @param string $return_base Optional return base from the app (Expo Go).
 	 * @return string
 	 */
-	public static function build_auth_deep_link( $site, $code, $return_base = '' ) {
+	public static function build_auth_deep_link( $site, $code, $return_base = '', $state = '' ) {
 		$query = 'site=' . rawurlencode( (string) $site ) . '&code=' . rawurlencode( (string) $code );
-		$base  = self::sanitize_return_url( $return_base );
+		$state = class_exists( 'HWBL_Auth_Nonce' ) ? HWBL_Auth_Nonce::sanitize( $state ) : '';
+		if ( '' !== $state ) {
+			$query .= '&state=' . rawurlencode( $state );
+		}
+		$base = self::sanitize_return_url( $return_base );
 		if ( ! $base ) {
 			$base = 'hwbl://auth';
 		}
 		// The base has no query. Always start site= and code= with ?.
 		return $base . '?' . $query;
+	}
+
+	/**
+	 * PKCE challenge and state from the companion connect request.
+	 *
+	 * @return array{state:string,challenge:string}
+	 */
+	public static function request_pkce() {
+		$state = '';
+		$chal  = '';
+		if ( isset( $_POST['hwbl_state'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$state = (string) wp_unslash( $_POST['hwbl_state'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		} elseif ( isset( $_GET['state'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$state = (string) wp_unslash( $_GET['state'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		}
+		if ( isset( $_POST['hwbl_code_challenge'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$chal = (string) wp_unslash( $_POST['hwbl_code_challenge'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		} elseif ( isset( $_GET['code_challenge'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$chal = (string) wp_unslash( $_GET['code_challenge'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		}
+		$state = class_exists( 'HWBL_Auth_Nonce' ) ? HWBL_Auth_Nonce::sanitize( $state ) : '';
+		$chal  = preg_replace( '/[^A-Za-z0-9_\-]/', '', $chal );
+		return array(
+			'state'     => $state,
+			'challenge' => is_string( $chal ) ? $chal : '',
+		);
 	}
 
 	/**
@@ -171,6 +238,14 @@ class HWBL_App_Connect {
 				'hwbl_user_missing',
 				__( 'User not found.', 'hidden-word-bible-lessons' ),
 				array( 'status' => 404 )
+			);
+		}
+
+		if ( class_exists( 'HWBL_Account' ) && HWBL_Account::is_pending_deletion( $user_id ) ) {
+			return new WP_Error(
+				'hwbl_account_pending_deletion',
+				__( 'This account has a deletion request in progress and can no longer sign in. Contact your church administrator if you need help.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 403 )
 			);
 		}
 
@@ -219,20 +294,21 @@ class HWBL_App_Connect {
 			);
 		}
 
-		$code = self::generate_code();
-		$site = untrailingslashit( home_url() );
-		set_transient(
-			'hwbl_auth_' . $code,
-			array(
-				'siteUrl'     => $site,
-				'username'    => (string) $user->user_login,
-				'appPassword' => $password,
-				'userId'      => $user_id,
-			),
-			self::CODE_TTL
+		$code  = self::generate_code();
+		$site  = untrailingslashit( home_url() );
+		$pkce  = self::request_pkce();
+		$store = array(
+			'siteUrl'     => $site,
+			'username'    => (string) $user->user_login,
+			'appPassword' => $password,
+			'userId'      => $user_id,
 		);
+		if ( '' !== $pkce['challenge'] ) {
+			$store['codeChallenge'] = $pkce['challenge'];
+		}
+		set_transient( 'hwbl_auth_' . $code, $store, self::CODE_TTL );
 
-		$deep = self::build_auth_deep_link( $site, $code, $return_base );
+		$deep = self::build_auth_deep_link( $site, $code, $return_base, $pkce['state'] );
 
 		return array(
 			'code'     => $code,
@@ -279,7 +355,6 @@ class HWBL_App_Connect {
 
 		$key  = 'hwbl_auth_' . $code;
 		$data = get_transient( $key );
-		delete_transient( $key );
 
 		if ( ! is_array( $data ) || empty( $data['username'] ) || empty( $data['appPassword'] ) ) {
 			return new WP_Error(
@@ -288,6 +363,19 @@ class HWBL_App_Connect {
 				array( 'status' => 404 )
 			);
 		}
+
+		if ( ! empty( $data['codeChallenge'] ) ) {
+			$verifier = isset( $params['codeVerifier'] ) ? (string) $params['codeVerifier'] : '';
+			if ( ! class_exists( 'HWBL_Auth_Nonce' ) || ! HWBL_Auth_Nonce::pkce_matches( $verifier, (string) $data['codeChallenge'] ) ) {
+				return new WP_Error(
+					'hwbl_pkce_mismatch',
+					__( 'This connect code does not match the app that started sign-in.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 401 )
+				);
+			}
+		}
+
+		delete_transient( $key );
 
 		return new WP_REST_Response(
 			array(
@@ -446,13 +534,6 @@ class HWBL_App_Connect {
 			} elseif ( is_string( $result ) ) {
 				$message = $result;
 			}
-		} elseif ( is_user_logged_in() && isset( $_GET['auto'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$issued_or_err = self::issue_auth_code_for_user( get_current_user_id(), self::request_return_url() );
-			if ( is_wp_error( $issued_or_err ) ) {
-				$error = $issued_or_err->get_error_message();
-			} else {
-				$issued = $issued_or_err;
-			}
 		}
 
 		self::render_connect_html( $message, $error, $issued, self::request_return_url() );
@@ -529,9 +610,16 @@ class HWBL_App_Connect {
 		$signup      = self::self_signup_enabled();
 		$user        = $logged_in ? wp_get_current_user() : null;
 		$return_base = self::sanitize_return_url( $return_base );
+		$pkce        = self::request_pkce();
 		$return_field = $return_base
 			? '<input type="hidden" name="hwbl_return" value="' . esc_attr( $return_base ) . '" />'
 			: '';
+		if ( '' !== $pkce['state'] ) {
+			$return_field .= '<input type="hidden" name="hwbl_state" value="' . esc_attr( $pkce['state'] ) . '" />';
+		}
+		if ( '' !== $pkce['challenge'] ) {
+			$return_field .= '<input type="hidden" name="hwbl_code_challenge" value="' . esc_attr( $pkce['challenge'] ) . '" />';
+		}
 
 		nocache_headers();
 		status_header( 200 );

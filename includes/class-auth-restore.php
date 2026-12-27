@@ -222,6 +222,13 @@ class HWBL_Auth_Restore {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function rest_login_options( $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+		if ( class_exists( 'HWBL_Rest_Rate_Limit' ) && HWBL_Rest_Rate_Limit::is_limited( 'restore_login_options', 10, 60 ) ) {
+			return new WP_Error(
+				'hwbl_rate_limited',
+				__( 'Too many requests. Please wait a moment and try again.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 429 )
+			);
+		}
 		try {
 			$webauthn = self::make_webauthn();
 			$args     = $webauthn->getGetArgs( array(), 60, true, true, true, true, true, false );

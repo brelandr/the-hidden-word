@@ -16,12 +16,14 @@ class HWBL_Pastor_Notes {
 
 	const DB_VERSION = '1.1.0';
 	const OPT_DB     = 'hwbl_pastor_notes_db_version';
+	const MANAGE_CAP = 'hwbl_manage_church_notes';
 
 	/**
 	 * Initialize.
 	 */
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'maybe_install' ), 5 );
+		add_action( 'init', array( __CLASS__, 'register_capabilities' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		if ( is_admin() ) {
 			add_action( 'admin_menu', array( __CLASS__, 'admin_menu' ) );
@@ -90,12 +92,28 @@ class HWBL_Pastor_Notes {
 	}
 
 	/**
+	 * Grant church-note management to site editors.
+	 */
+	public static function register_capabilities() {
+		foreach ( array( 'administrator', 'editor' ) as $role_name ) {
+			$role = get_role( $role_name );
+			if ( $role ) {
+				$role->add_cap( self::MANAGE_CAP );
+			}
+		}
+	}
+
+	/**
 	 * Can edit pastor notes.
+	 *
+	 * edit_posts is not staff access. Contributors and Authors have that
+	 * capability and must not read unpublished notes or overwrite another
+	 * author's note.
 	 *
 	 * @return bool
 	 */
 	public static function can_edit() {
-		return current_user_can( 'edit_posts' );
+		return current_user_can( self::MANAGE_CAP ) || current_user_can( 'edit_others_posts' );
 	}
 
 	/**
@@ -518,6 +536,12 @@ class HWBL_Pastor_Notes {
 		);
 		if ( $id > 0 ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$existing = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( ! is_array( $existing ) ) {
+				return new WP_Error( 'hwbl_pastor_note_missing', __( 'Note not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+			}
+			$data['author_id'] = (int) ( $existing['author_id'] ?? 0 );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->update( $table, $data, array( 'id' => $id ) );
 		} else {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -555,7 +579,7 @@ class HWBL_Pastor_Notes {
 			'edit.php?post_type=hwbl_lesson',
 			__( 'Shared study notes', 'hidden-word-bible-lessons' ),
 			__( 'Shared study notes', 'hidden-word-bible-lessons' ),
-			'edit_posts',
+			self::MANAGE_CAP,
 			'hwbl-pastor-notes',
 			array( __CLASS__, 'render_admin' )
 		);

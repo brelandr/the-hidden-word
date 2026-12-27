@@ -24,6 +24,7 @@ class HWBL_Account {
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_filter( 'wp_authenticate_user', array( __CLASS__, 'block_pending_deletion_login' ), 20, 2 );
+		add_filter( 'authenticate', array( __CLASS__, 'block_pending_deletion_authenticate' ), 99, 1 );
 	}
 
 	/**
@@ -186,6 +187,22 @@ class HWBL_Account {
 			return $user;
 		}
 		if ( self::is_pending_deletion( (int) $user->ID ) ) {
+			return new WP_Error(
+				'hwbl_account_pending_deletion',
+				__( 'This account has a deletion request in progress and can no longer sign in. Contact your church administrator if you need help.', 'hidden-word-bible-lessons' )
+			);
+		}
+		return $user;
+	}
+
+	/**
+	 * Block Application Password and other non-form logins for pending deletion.
+	 *
+	 * @param WP_User|WP_Error|null $user User or error.
+	 * @return WP_User|WP_Error|null
+	 */
+	public static function block_pending_deletion_authenticate( $user ) {
+		if ( $user instanceof WP_User && self::is_pending_deletion( (int) $user->ID ) ) {
 			return new WP_Error(
 				'hwbl_account_pending_deletion',
 				__( 'This account has a deletion request in progress and can no longer sign in. Contact your church administrator if you need help.', 'hidden-word-bible-lessons' )

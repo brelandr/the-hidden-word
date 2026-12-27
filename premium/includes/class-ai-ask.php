@@ -256,6 +256,12 @@ class THW_Premium_AI_Ask {
 		if ( ! self::check_rate_limit( $rate_key ) ) {
 			return new WP_Error( 'thw_ai_rate_limit', __( 'Hourly Ask a Question limit reached. Please try again later.', 'hidden-word-bible-lessons' ), array( 'status' => 429 ) );
 		}
+		if ( class_exists( 'HWBL_AI_Quota' ) ) {
+			$quota = HWBL_AI_Quota::consume( 'ask' );
+			if ( is_wp_error( $quota ) ) {
+				return $quota;
+			}
+		}
 
 		$resolved  = thw_premium_resolve_explain_rules_for_request( $tradition, $question );
 		$preset    = $resolved['preset'];

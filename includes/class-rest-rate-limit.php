@@ -67,11 +67,12 @@ class HWBL_Rest_Rate_Limit {
 	 * @return string
 	 */
 	public static function get_client_ip() {
-		$candidates = array(
-			'HTTP_CF_CONNECTING_IP',
-			'HTTP_X_FORWARDED_FOR',
-			'REMOTE_ADDR',
-		);
+		$candidates = array( 'REMOTE_ADDR' );
+		if ( defined( 'HWBL_TRUST_PROXY_HEADERS' ) && HWBL_TRUST_PROXY_HEADERS ) {
+			array_unshift( $candidates, 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR' );
+		} elseif ( apply_filters( 'hwbl_trust_proxy_headers', false ) ) {
+			array_unshift( $candidates, 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR' );
+		}
 
 		foreach ( $candidates as $header ) {
 			if ( empty( $_SERVER[ $header ] ) ) {

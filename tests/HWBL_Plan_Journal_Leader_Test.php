@@ -7,24 +7,7 @@
 
 use PHPUnit\Framework\TestCase;
 
-if ( ! class_exists( 'THW_Premium_Cohort' ) ) {
-	/**
-	 * Minimal cohort double for inbox permission tests.
-	 */
-	class THW_Premium_Cohort {
-		const MEMBER_META = 'thw_cohort_id';
-
-		/**
-		 * @param int $cohort_id Cohort ID.
-		 * @return int[]
-		 */
-		public static function get_member_user_ids( $cohort_id ) {
-			unset( $cohort_id );
-			return array();
-		}
-	}
-}
-
+require_once HWBL_PLUGIN_DIR . 'premium/includes/class-cohort.php';
 require_once HWBL_PLUGIN_DIR . 'includes/class-plan-journal.php';
 
 /**

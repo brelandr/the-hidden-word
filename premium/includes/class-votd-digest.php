@@ -190,6 +190,11 @@ class THW_Premium_Votd_Digest {
 			exit;
 		}
 
+		if ( class_exists( 'HWBL_Rest_Rate_Limit' ) && HWBL_Rest_Rate_Limit::is_limited( 'votd_digest_subscribe', 5, 300 ) ) {
+			wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url( '/' ) );
+			exit;
+		}
+
 		$email = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
 		if ( ! is_email( $email ) ) {
 			wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url( '/' ) );

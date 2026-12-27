@@ -360,6 +360,12 @@ class THW_Premium_Bible_Study_Card {
 				array( 'status' => 429 )
 			);
 		}
+		if ( class_exists( 'HWBL_AI_Quota' ) ) {
+			$quota = HWBL_AI_Quota::consume( 'study_card' );
+			if ( is_wp_error( $quota ) ) {
+				return $quota;
+			}
+		}
 
 		$card = self::generate_card( $payload, $preset, $resolved );
 		if ( is_wp_error( $card ) ) {

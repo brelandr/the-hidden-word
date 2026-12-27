@@ -69,6 +69,42 @@ class HWBL_Church_Network_Test extends TestCase {
 	}
 
 	/**
+	 * Hub listings use a dedicated manage capability, not post caps.
+	 */
+	public function test_directory_caps_are_not_post_caps() {
+		$caps = HWBL_Church_Network::post_type_capabilities();
+		$this->assertSame( HWBL_Church_Network::MANAGE_CAP, $caps['create_posts'] );
+		$this->assertSame( HWBL_Church_Network::MANAGE_CAP, $caps['publish_posts'] );
+		$this->assertNotSame( 'edit_posts', $caps['edit_posts'] );
+	}
+
+	/**
+	 * Authors cannot manage the hub directory.
+	 */
+	public function test_author_cannot_manage_directory() {
+		$GLOBALS['hwbl_test_caps'] = array(
+			'read'                 => true,
+			'edit_posts'           => true,
+			'publish_posts'        => true,
+			'edit_published_posts' => true,
+		);
+		$this->assertFalse( HWBL_Church_Network::can_manage_directory() );
+		unset( $GLOBALS['hwbl_test_caps'] );
+	}
+
+	/**
+	 * Administrators can manage the hub directory.
+	 */
+	public function test_admin_can_manage_directory() {
+		$GLOBALS['hwbl_test_caps'] = array(
+			'manage_options'                    => true,
+			HWBL_Church_Network::MANAGE_CAP     => true,
+		);
+		$this->assertTrue( HWBL_Church_Network::can_manage_directory() );
+		unset( $GLOBALS['hwbl_test_caps'] );
+	}
+
+	/**
 	 * Create + claim round-trip.
 	 */
 	public function test_create_and_claim_join_code() {

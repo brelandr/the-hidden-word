@@ -17,6 +17,7 @@ class HWBL_App_Connect_Test extends TestCase {
 	 */
 	protected function setUp(): void {
 		HWBL_Test_Options::$options          = array();
+		HWBL_Test_User_Meta::$meta           = array();
 		WP_Application_Passwords::$passwords = array();
 		WP_Application_Passwords::$revoked   = array();
 		$GLOBALS['hwbl_test_home']           = 'https://grace.example';
@@ -101,6 +102,37 @@ class HWBL_App_Connect_Test extends TestCase {
 		$this->assertSame(
 			'hwbl://auth?site=https%3A%2F%2Fgrace.example&code=ABCDEFGHIJKL',
 			HWBL_App_Connect::build_auth_deep_link( 'https://grace.example', 'ABCDEFGHIJKL', '' )
+		);
+	}
+
+	/**
+	 * Public Expo hosts must not receive a claim code.
+	 */
+	public function test_expo_return_rejects_public_hosts() {
+		$this->assertSame( '', HWBL_App_Connect::sanitize_return_url( 'exp://attacker.example/--/auth' ) );
+		$this->assertSame( '', HWBL_App_Connect::sanitize_return_url( 'exp://u.expo.dev/update/abc/--/auth' ) );
+		$this->assertSame( '', HWBL_App_Connect::sanitize_return_url( 'exp://8.8.8.8:8081/--/auth' ) );
+		$this->assertSame(
+			'hwbl://auth?site=https%3A%2F%2Fgrace.example&code=ABCDEFGHIJKL',
+			HWBL_App_Connect::build_auth_deep_link(
+				'https://grace.example',
+				'ABCDEFGHIJKL',
+				'exp://attacker.example/--/auth'
+			)
+		);
+	}
+
+	/**
+	 * Loopback Expo Go hosts remain valid for local development.
+	 */
+	public function test_expo_return_allows_loopback() {
+		$this->assertSame(
+			'exp://127.0.0.1:8081/--/auth',
+			HWBL_App_Connect::sanitize_return_url( 'exp://127.0.0.1:8081/--/auth' )
+		);
+		$this->assertSame(
+			'exp://localhost:8081/--/auth',
+			HWBL_App_Connect::sanitize_return_url( 'exp://localhost:8081/--/auth' )
 		);
 	}
 

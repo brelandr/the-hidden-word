@@ -76,8 +76,34 @@ class THW_Premium_Votd_Rest {
 		$translation = sanitize_key( (string) $request->get_param( 'translation' ) );
 		$refresh     = rest_sanitize_boolean( $request->get_param( 'refresh' ) );
 
+		if ( '' !== $translation && class_exists( 'HWBL_User_Preferences' ) ) {
+			$supported = HWBL_User_Preferences::get_available_translations();
+			if ( ! isset( $supported[ $translation ] ) ) {
+				return new WP_Error(
+					'thw_votd_translation',
+					__( 'That translation is not available.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 400 )
+				);
+			}
+		}
+
 		if ( $refresh ) {
+			if ( ! current_user_can( 'manage_options' ) ) {
+				return new WP_Error(
+					'thw_votd_refresh_forbidden',
+					__( 'Only a site administrator can refresh Verse of the Day.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 403 )
+				);
+			}
 			THW_Premium_Verse_Of_The_Day::clear_cache_for_day( wp_date( 'Y-m-d' ) );
+		}
+
+		if ( class_exists( 'HWBL_Rest_Rate_Limit' ) && HWBL_Rest_Rate_Limit::is_limited( 'votd_read', 60, 60 ) ) {
+			return new WP_Error(
+				'hwbl_rate_limited',
+				__( 'Too many requests. Please wait a moment and try again.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 429 )
+			);
 		}
 
 		$payload = THW_Premium_Verse_Of_The_Day::get_payload_for_translation( $translation );

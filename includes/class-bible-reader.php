@@ -350,6 +350,9 @@ class HWBL_Bible_Reader {
 		} else {
 			$query = trim( (string) $query );
 		}
+		if ( strlen( $query ) > 120 ) {
+			$query = substr( $query, 0, 120 );
+		}
 		if ( '' === $query ) {
 			$empty['error'] = 'invalid_query';
 			return $empty;
@@ -853,6 +856,13 @@ class HWBL_Bible_Reader {
 	 * @return WP_REST_Response
 	 */
 	public static function rest_search( $request ) {
+		if ( class_exists( 'HWBL_Rest_Rate_Limit' ) && HWBL_Rest_Rate_Limit::is_limited( 'bible_search', 30, 60 ) ) {
+			return new WP_Error(
+				'hwbl_rate_limited',
+				__( 'Too many requests. Please wait a moment and try again.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 429 )
+			);
+		}
 		if ( ! self::is_enabled() ) {
 			return new WP_REST_Response( array( 'error' => 'disabled' ), 403 );
 		}

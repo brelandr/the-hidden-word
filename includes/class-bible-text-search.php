@@ -80,6 +80,9 @@ class HWBL_Bible_Text_Search {
 	 */
 	public static function search( $translation, $query, $limit = 12 ) {
 		$query = self::normalize_query( $query );
+		if ( strlen( $query ) > 120 ) {
+			$query = substr( $query, 0, 120 );
+		}
 		$limit = max( 1, min( 25, (int) $limit ) );
 		$empty = array(
 			'results'     => array(),

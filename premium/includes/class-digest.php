@@ -119,6 +119,11 @@ class THW_Premium_Digest {
 	public static function handle_subscribe() {
 		check_admin_referer( 'thw_digest_subscribe' );
 
+		if ( class_exists( 'HWBL_Rest_Rate_Limit' ) && HWBL_Rest_Rate_Limit::is_limited( 'digest_subscribe', 5, 300 ) ) {
+			wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url( '/' ) );
+			exit;
+		}
+
 		$email = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
 		if ( ! is_email( $email ) ) {
 			wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url( '/' ) );
@@ -127,6 +132,14 @@ class THW_Premium_Digest {
 
 		$token = wp_generate_password( 32, false );
 		$subs  = self::get_subscribers();
+		$subs  = array_values(
+			array_filter(
+				$subs,
+				static function ( $row ) use ( $email ) {
+					return empty( $row['email'] ) || $row['email'] !== $email;
+				}
+			)
+		);
 		$subs[] = array(
 			'email'   => $email,
 			'status'  => 'pending',

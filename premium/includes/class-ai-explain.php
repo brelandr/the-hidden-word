@@ -310,6 +310,16 @@ class THW_Premium_AI_Explain {
 		if ( ! self::check_rate_limit( get_current_user_id() ) ) {
 			return new WP_Error( 'thw_ai_rate_limit', __( 'Hourly AI explanation limit reached.', 'hidden-word-bible-lessons' ), array( 'status' => 429 ) );
 		}
+		if ( class_exists( 'HWBL_AI_Quota' ) ) {
+			$quota = HWBL_AI_Quota::consume( 'lesson_explain' );
+			if ( is_wp_error( $quota ) ) {
+				return $quota;
+			}
+		}
+
+		if ( class_exists( 'HWBL_Content_Access' ) && ! HWBL_Content_Access::can_read_lesson( $lesson_id ) ) {
+			return new WP_Error( 'thw_invalid_lesson', __( 'Lesson not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
 
 		$lesson = HWBL_CPT_Lesson::get_lesson_data( $lesson_id );
 		if ( empty( $lesson['id'] ) ) {

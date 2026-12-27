@@ -33,11 +33,13 @@ class HWBL_Church_Network {
 	const OPT_IOS_STORE    = 'hwbl_app_store_ios_url';
 	const OPT_ANDROID_STORE = 'hwbl_app_store_android_url';
 	const DEFAULT_HUB      = 'https://thehiddenword.org';
+	const MANAGE_CAP       = 'hwbl_manage_church_directory';
 
 	/**
 	 * Initialize hooks.
 	 */
 	public static function init() {
+		add_action( 'init', array( __CLASS__, 'register_capabilities' ) );
 		add_action( 'init', array( __CLASS__, 'register_cpt' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_action( 'init', array( __CLASS__, 'register_rewrite' ) );
@@ -98,6 +100,52 @@ class HWBL_Church_Network {
 	}
 
 	/**
+	 * Grant hub directory management to administrators.
+	 */
+	public static function register_capabilities() {
+		if ( ! self::is_hub() ) {
+			return;
+		}
+		$role = get_role( 'administrator' );
+		if ( $role ) {
+			$role->add_cap( self::MANAGE_CAP );
+		}
+	}
+
+	/**
+	 * Whether the current user may create or approve hub church listings.
+	 *
+	 * @return bool
+	 */
+	public static function can_manage_directory() {
+		return current_user_can( self::MANAGE_CAP ) || current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Primitive caps for hub church listings. Authors must not self-publish.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function post_type_capabilities() {
+		return array(
+			'edit_post'              => self::MANAGE_CAP,
+			'read_post'              => self::MANAGE_CAP,
+			'delete_post'            => self::MANAGE_CAP,
+			'edit_posts'             => self::MANAGE_CAP,
+			'edit_others_posts'      => self::MANAGE_CAP,
+			'publish_posts'          => self::MANAGE_CAP,
+			'read_private_posts'     => self::MANAGE_CAP,
+			'delete_posts'           => self::MANAGE_CAP,
+			'delete_private_posts'   => self::MANAGE_CAP,
+			'delete_published_posts' => self::MANAGE_CAP,
+			'delete_others_posts'    => self::MANAGE_CAP,
+			'edit_private_posts'     => self::MANAGE_CAP,
+			'edit_published_posts'   => self::MANAGE_CAP,
+			'create_posts'           => self::MANAGE_CAP,
+		);
+	}
+
+	/**
 	 * Register CPT on hub only.
 	 */
 	public static function register_cpt() {
@@ -117,8 +165,9 @@ class HWBL_Church_Network {
 				'public'              => false,
 				'show_ui'             => true,
 				'show_in_menu'        => 'edit.php?post_type=hwbl_lesson',
-				'capability_type'     => 'post',
+				'capability_type'     => array( 'hwbl_church', 'hwbl_churches' ),
 				'map_meta_cap'        => true,
+				'capabilities'        => self::post_type_capabilities(),
 				'supports'            => array( 'title' ),
 				'exclude_from_search' => true,
 			)
@@ -135,6 +184,7 @@ class HWBL_Church_Network {
 			array(
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'rest_list_churches' ),
+				// Public directory of churches that opted in and were marked active.
 				'permission_callback' => '__return_true',
 				'args'                => array(
 					'q'      => array(
@@ -196,6 +246,7 @@ class HWBL_Church_Network {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( __CLASS__, 'rest_create_join_code' ),
+				// Public so a church site can mint a short join code with no hub login.
 				'permission_callback' => '__return_true',
 			)
 		);
@@ -206,6 +257,7 @@ class HWBL_Church_Network {
 			array(
 				'methods'             => 'GET',
 				'callback'            => array( __CLASS__, 'rest_claim_join_code' ),
+				// Public so the companion can resolve a short join code with no hub login.
 				'permission_callback' => '__return_true',
 				'args'                => array(
 					'code' => array(
@@ -1034,6 +1086,28 @@ class HWBL_Church_Network {
 	}
 
 	/**
+	 * Whether a site URL is the hub or a listed church.
+	 *
+	 * @param string $site_url Site URL.
+	 * @return bool
+	 */
+	public static function is_listed_church_url( $site_url ) {
+		$site_url = untrailingslashit( (string) $site_url );
+		if ( '' === $site_url ) {
+			return false;
+		}
+		if ( strtolower( $site_url ) === strtolower( self::hub_url() ) ) {
+			return true;
+		}
+		$church_id = self::find_church_by_site_url( $site_url );
+		if ( $church_id < 1 ) {
+			return false;
+		}
+		$status = (string) get_post_meta( $church_id, self::META_STATUS, true );
+		return 'active' === $status;
+	}
+
+	/**
 	 * @param string $site_url Site URL.
 	 * @return int
 	 */
@@ -1499,7 +1573,7 @@ class HWBL_Church_Network {
 		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
 			return;
 		}
-		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		if ( ! self::can_manage_directory() || ! current_user_can( 'edit_post', $post_id ) ) {
 			return;
 		}
 

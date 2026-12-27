@@ -4,6 +4,10 @@ The current release stays in readme.txt. This file keeps older changelog and upg
 
 == Changelog ==
 
+= 2.5.7 =
+* Security: Hub church registration now requires a one-time challenge from the church site, keeps listing updates pending for hub review, and refuses private or redirected verification fetches. Please update.
+* Reading plans: The Next Chapter is a five-week companion to Divorce Recovery, and each series week ends with a button for the next week.
+
 = 2.5.6 =
 * Security: Hub church registration now requires a one-time challenge from the church site, keeps listing updates pending for hub review, and refuses private or redirected verification fetches. Please update.
 

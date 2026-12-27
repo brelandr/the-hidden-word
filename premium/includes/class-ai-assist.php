@@ -154,6 +154,12 @@ class THW_Premium_AI_Assist {
 	 */
 	public static function ajax_draft_context() {
 		$post_id = self::authorize_lesson_ajax();
+		if ( class_exists( 'HWBL_AI_Quota' ) ) {
+			$quota = HWBL_AI_Quota::consume( 'ai_assist' );
+			if ( is_wp_error( $quota ) ) {
+				wp_send_json_error( array( 'message' => $quota->get_error_message() ), 429 );
+			}
+		}
 		$lesson  = HWBL_CPT_Lesson::get_lesson_data( $post_id );
 
 		$prompt = sprintf(
@@ -174,6 +180,12 @@ class THW_Premium_AI_Assist {
 	 */
 	public static function ajax_draft_questions() {
 		$post_id = self::authorize_lesson_ajax();
+		if ( class_exists( 'HWBL_AI_Quota' ) ) {
+			$quota = HWBL_AI_Quota::consume( 'ai_assist' );
+			if ( is_wp_error( $quota ) ) {
+				wp_send_json_error( array( 'message' => $quota->get_error_message() ), 429 );
+			}
+		}
 		$lesson  = HWBL_CPT_Lesson::get_lesson_data( $post_id );
 
 		$prompt = sprintf(
@@ -201,6 +213,12 @@ class THW_Premium_AI_Assist {
 		$post_id = self::authorize_lesson_ajax();
 		// Nonce already verified in authorize_lesson_ajax(); re-check here so PHPCS sees it in this function.
 		check_ajax_referer( 'thw_ai_assist', 'nonce' );
+		if ( class_exists( 'HWBL_AI_Quota' ) ) {
+			$quota = HWBL_AI_Quota::consume( 'ai_assist' );
+			if ( is_wp_error( $quota ) ) {
+				wp_send_json_error( array( 'message' => $quota->get_error_message() ), 429 );
+			}
+		}
 		$locale = isset( $_POST['locale'] ) ? sanitize_text_field( wp_unslash( $_POST['locale'] ) ) : '';
 		if ( ! $locale ) {
 			wp_send_json_error( array( 'message' => __( 'Missing parameters.', 'hidden-word-bible-lessons' ) ) );

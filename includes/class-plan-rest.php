@@ -327,7 +327,11 @@ class HWBL_Plan_Rest {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function rest_compare( $request ) {
-		$day = HWBL_CPT_Plan::get_day( (int) $request['id'], (int) $request['day'] );
+		$plan_id = (int) $request['id'];
+		if ( class_exists( 'HWBL_Content_Access' ) && ! HWBL_Content_Access::can_read_plan( $plan_id ) ) {
+			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day verse not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
+		$day = HWBL_CPT_Plan::get_day( $plan_id, (int) $request['day'] );
 		if ( ! $day || empty( $day['book_id'] ) || empty( $day['verse'] ) ) {
 			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day verse not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
 		}
@@ -359,7 +363,11 @@ class HWBL_Plan_Rest {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function rest_word_study( $request ) {
-		$day = HWBL_CPT_Plan::get_day( (int) $request['id'], (int) $request['day'] );
+		$plan_id = (int) $request['id'];
+		if ( class_exists( 'HWBL_Content_Access' ) && ! HWBL_Content_Access::can_read_plan( $plan_id ) ) {
+			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
+		$day = HWBL_CPT_Plan::get_day( $plan_id, (int) $request['day'] );
 		if ( ! $day ) {
 			return new WP_Error( 'hwbl_plan_day_not_found', __( 'Plan day not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
 		}
